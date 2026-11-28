@@ -566,8 +566,9 @@ details.more > summary { cursor: pointer; font-weight: 600; font-size: 19px; }
    then one column of text with On this page in the rail); the home page and Read, the site's full width.
    Parts, for any page: .copy-box (a line to copy, with .copy-intro, .copy-line, .copy-row, .copy-note; .quiet for a
    secondary one), .alt-path (one line to another way), .band (a tinted section, with .band-note), .timeline (who
-   does what: li.you and li.agent, each with .dot, .role, strong and a few words), .features (icon, strong and span;
-   .two for two columns), .features-note, .feature-card (one example, linked), details.more (a fold). */
+   does what: li.you and li.agent, each with .dot, .role, strong and a few words; .numbered, li.step with its number
+   in .dot), .features (icon, strong and span; .two for two columns), .features-note, .feature-card (one example,
+   linked), .scale, .legend, .cards, .id-parts (below), details.more (a fold; a link to its id opens it). */
 .page-text .page-head h1 { font-size: clamp(30px, 4.5vw, 42px); margin: 0 0 8px; }
 .page-text .page-head .for-ai { margin: 0; }
 .page-text .page-head { margin-bottom: 20px; }
@@ -619,7 +620,14 @@ details.more > summary { cursor: pointer; font-weight: 600; font-size: 19px; }
 @media (max-width: 760px) {
   .features, .features.two { grid-template-columns: 1fr; gap: 14px; }
   .band { padding: 18px 14px 14px; }
-  /* Six steps in two rows of three, as a snake: left to right, down on the right, then right to left. */
+  .cards { grid-template-columns: 1fr; }
+  .legend { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .id-parts { font-size: 15px; }
+}
+/* A timeline of six steps turns into two rows of three, as a snake (left to right, down on the right, then right to
+   left), when the room it has is narrow: a band on a phone, or a pop-up (design §7.4, *Layouts*). */
+.band, dialog.help .popup-body { container-type: inline-size; }
+@container (max-width: 700px) {
   .timeline { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 22px; }
   .timeline li:nth-child(3)::before, .timeline li:nth-child(4)::before { left: 0; right: 10px; }
   .timeline li:nth-child(3)::after { content: ""; position: absolute; top: 15px; right: 0; width: 10px;
@@ -629,6 +637,37 @@ details.more > summary { cursor: pointer; font-weight: 600; font-size: 19px; }
   .timeline li:nth-child(6) { grid-row: 2; grid-column: 1; }
   .timeline li:nth-child(6)::before { left: 50%; right: 0; }
 }
+.timeline.numbered .dot { background: var(--accent); color: var(--ground); font-weight: 700; font-size: 15px; }
+.popup.help .popup-body ol.timeline { padding-left: 0; }
+.popup.help .popup-body .timeline li { margin: 0; }
+/* .scale: bands of a score, one coloured segment each, as wide as its range; .legend: dots, each a word and a few
+   more; .cards: small boxes in two columns, each a label chip and a line; .id-parts: an identifier taken apart, each
+   part coloured and named under it. */
+.scale { display: grid; grid-template-columns: 60fr 20fr 21fr; margin: 14px 0 6px; border-radius: 6px; overflow: hidden;
+  font-size: 14px; }
+.scale > div { padding: 8px 10px; color: #fff; font-weight: 600; }
+.scale .weak { background: var(--cs-red); }
+.scale .part { background: var(--cs-amber); }
+.scale .well { background: var(--cs-green); }
+.scale span { display: block; font-weight: 400; }
+.legend { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin: 14px 0; padding: 0;
+  list-style: none; }
+.legend li { margin: 0; font-size: 14px; color: var(--muted); line-height: 1.4; }
+.legend strong { display: block; color: var(--ink); font-size: 15px; }
+.legend strong::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 50%;
+  background: var(--cs-green); margin-right: 6px; }
+.cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 14px 0; }
+.cards > div { border: 1px solid var(--rule-light); border-radius: 8px; padding: 12px 14px; font-size: 15px;
+  color: var(--muted); line-height: 1.45; }
+.cards .origin { margin-bottom: 6px; }
+.id-parts { display: flex; flex-wrap: wrap; margin: 16px 0 8px; font-family: ui-monospace, monospace; font-size: 19px; }
+.id-parts > span { display: flex; flex-direction: column; align-items: center; padding: 6px 2px 0; }
+.id-parts code { background: none; padding: 0 1px; font-size: inherit; }
+.id-parts .p code { color: var(--accent); }
+.id-parts .v code { color: var(--ok); }
+.id-parts .c code { color: var(--warn); }
+.id-parts small { font-family: var(--cs-font); font-size: 13px; color: var(--muted); margin-top: 4px;
+  border-top: 2px solid currentColor; padding-top: 2px; width: 100%; text-align: center; }
 /* The consent pages (pages.py): the claimset to confirm in a box, its reading view folded inside. */
 .consent .box { border: 1px solid var(--rule); border-radius: 6px; padding: 4px 20px; margin: 20px 0; }
 .consent .box pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--panel); padding: 12px;

@@ -72,22 +72,21 @@ PAGES = {
                           "What a guarantor checks before submitting a claimset to EntryLib, and what follows."),
 }
 
-#: How a claimset's page works, shown in the pop-up of its first line and on About (design §7.4): written once.
-HOW_TO_READ = """<ol>
-<li><strong>Summary</strong>, when the authors wrote one, gives the paper in a few sentences of plain language.</li>
-<li>A paper opens as a <strong>paper</strong>: its claims in reading order, each with its proof or its evidence
-under it. The claims the authors chose as the paper's main ones are marked <strong>key claim</strong>.
-<strong>Record</strong>, at the top, lists everything the paper holds (definitions, claims,
-evidence, files), for checking it; its <strong>Highlights</strong> lists the key claims together.</li>
-<li>Each claim has a <strong>Support</strong> score, from 0 to 100: how well the paper's own record backs it. It checks
-the record, not the science. Click the score to see what lowered it.</li>
-<li>Click a claim's code, such as C3, or any other code (E for evidence, A for an assumption, D for a definition) to
-see it without leaving your place. Underlined terms show their definitions.</li>
-<li>The other sections start folded: open them from the contents or by their titles.</li>
-<li>At the top, the <strong>responsible researcher</strong> is the person who answers for the paper; tools such as AI
-agents that helped write it are listed after "Written with".</li>
-<li>To ask questions about the paper, use <strong>Ask your AI</strong>: it copies a message for your assistant.</li>
-</ol>"""
+#: How a claimset's page works, in six steps (design §7.4, *How to read a paper page*): written once, and shown as the
+#: same numbered trail in the pop-up of a paper's first line and on About.
+READING_STEPS = (
+    ("Summary", "the paper in a few plain sentences"),
+    ("Claims", "one finding each, its evidence under it; key claims marked"),
+    ("Support", "0 to 100: how well the record backs a claim. Click it"),
+    ("Codes", "click C3, E2, D4 or an underlined term to see it in place"),
+    ("Record", "everything the paper holds, for checking it"),
+    ("Ask your AI", "copies a message for your assistant"),
+)
+HOW_TO_READ = ('<ol class="timeline numbered">'
+               + "".join(f'<li class="step"><span class="dot">{n}</span><strong>{t}</strong>{d}</li>'
+                         for n, (t, d) in enumerate(READING_STEPS, 1))
+               + '</ol><p class="band-note">At the top, the <strong>responsible researcher</strong> answers for the '
+               'paper; AI agents that helped write it are listed after "Written with".</p>')
 
 #: How each origin reads, in words (cards, About).
 ORIGIN_WORDS = {"lab": "Made with the lab", "lab · record withheld": "Made with the lab, record withheld",
@@ -1766,7 +1765,12 @@ def _text_page(body, ai):
             attrs += f' id="{sid}"'
         toc.append((sid, re.sub(r"<[^>]+>", "", inner)))
         return f"<h2{attrs}>{inner}</h2>"
-    rest = re.sub(r"<h2([^>]*)>(.*?)</h2>", name, rest, flags=re.S)
+
+    def fold(m):                                   # a folded section (details.more) with an id: listed, and opened by
+        toc.append((m.group(3), re.sub(r"<[^>]+>", "", m.group(4))))         # its link (page.js)
+        return m.group(0)
+    rest = re.sub(r"<h2([^>]*)>(.*?)</h2>|<details class=\"more\" id=\"([^\"]+)\"><summary>(.*?)</summary>",
+                  lambda m: name(m) if m.group(1) is not None or m.group(2) is not None else fold(m), rest, flags=re.S)
     nav = ('<nav class="cs-toc" aria-label="Sections of this page"><p class="cs-toc-title">On this page</p><ol>'
            + TOC_TOP + "".join(f'<li><a href="#{sid}">{esc(t)}</a></li>' for sid, t in toc) + "</ol></nav>")
     return (f'<div class="cs-page entry page-text" data-view="paper">'

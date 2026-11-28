@@ -162,7 +162,7 @@ def test_cards_say_how_an_entry_was_made_in_words():
 
 def test_about_names_the_guarantor_and_who_runs_it():
     about = site.fixed_page("about", BASE)
-    assert "responsible researcher" in about and '"Guarantor" is the format' in about
+    assert "responsible researcher</strong> (in the files, its <em>guarantor</em>)" in about
     assert 'id="governance"' in about and "runs it personally" in about
 
 
@@ -229,9 +229,10 @@ def test_the_contents_count_evidence_and_arguments_apart():
 def test_about_has_a_glossary_preservation_and_the_early_stage():
     about = site.fixed_page("about", BASE)
     assert 'id="glossary"' in about and "<dt>Argument (W1, W2…)</dt>" in about
-    assert "would not be lost" in about and "EntryLib is new." in about
-    assert "<strong>Funding.</strong> EntryLib has no funding yet" in about        # who pays, and what if it closes
-    assert "Only the address entrylib.org would stop working" in about
+    assert "If it closes, papers stay" in about and "Opened on 9 November 2026" in about
+    assert "<strong>No funding yet</strong>" in about                              # who pays, and what if it closes
+    assert "Only the address entrylib.org would stop" in about
+    assert '<details class="more" id="glossary">' in about and 'href="#glossary"' in about  # folded, in the contents
     assert 'href="/about#glossary"' in site.INTRO_STRIP
     assert "examples/submission-native.json" in site.fixed_page("before-you-submit", BASE)
 
@@ -239,7 +240,17 @@ def test_about_has_a_glossary_preservation_and_the_early_stage():
 def test_summary_and_highlights_stay_open():
     js = (Path(site.__file__).parent / "static" / "page.js").read_text()
     assert "summary: true, highlights: true, brief: true" in js           # brief: older claimset releases
-    assert "<strong>Summary</strong>" in site.HOW_TO_READ and "<strong>Highlights</strong>" in site.HOW_TO_READ
+    assert "<strong>Summary</strong>" in site.HOW_TO_READ
+
+
+def test_how_to_read_is_one_trail_on_about_and_in_the_pop_up():
+    """Design §7.4, *About and How to read a paper page*: six numbered steps, written once, the same in both places."""
+    assert site.HOW_TO_READ.count('<li class="step">') == len(site.READING_STEPS) == 6
+    assert site.HOW_TO_READ in site.INTRO_STRIP and site.HOW_TO_READ in site.fixed_page("about", BASE)
+    css = (Path(site.__file__).parent / "static" / "site.css").read_text()
+    assert "dialog.help .popup-body { container-type: inline-size; }" in css and "@container (max-width: 700px)" in css
+    js = (Path(site.__file__).parent / "static" / "page.js").read_text()
+    assert 'el.tagName === "DETAILS"' in js                                          # a link to a fold opens it
 
 
 # The paper page from the package's blocks: order and names are the site's
