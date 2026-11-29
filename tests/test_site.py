@@ -60,7 +60,7 @@ def test_fixed_pages_and_assets_at_start(env):
     for name in ("lab", "about", "agents", "privacy"):
         page = (out / f"{name}.html").read_text()
         assert page.startswith("<!doctype html>") and "{base}" not in page, name
-        assert ("<script" in page) == (name in ("agents", "lab")), name       # their copy buttons
+        assert '<script src="/page.js' in page, name               # the contents' bar on a phone; copy buttons
     assert "This website was created by Claude Opus 5.5." in (out / "about.html").read_text()
     assert f"{BASE}/mcp" in (out / "agents.html").read_text()
     assert (out / "site.css").exists() and ".cs-toc" in (out / "claimset.css").read_text()
@@ -390,7 +390,7 @@ def test_reading_aids(env):
     assert 'Claude &lt;Code&gt; <span class="cs-label">· drafting</span>' in shown
     assert 'aria-label="Person"' in site.person({"type": "human", "name": "A. B"}, "author")
     home = (out / "index.html").read_text()
-    assert 'class="start-here"' in home and "<strong>Support</strong> score from 0 to 100" in home
+    assert 'class="start-here"' in home and "<strong>Support</strong> score, and click it to see why" in home
     assert "{rubric}" not in home
     assert f'title="{site.esc(site.SUPPORT_NOTE)}"' in home
     site.write_fixed(out, BASE)

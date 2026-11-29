@@ -635,3 +635,14 @@ window.entrylibOpen = (function () {
     boxes.forEach(function (box) { widths.delete(box); fit(box); });
   });
 })();
+
+// A link to a fold (a details element with an id), or to something inside one, opens it (design §7.4, *Layouts*).
+(function () {
+  function open() {
+    var el = location.hash && document.getElementById(decodeURIComponent(location.hash.slice(1)));
+    var d = el && (el.tagName === "DETAILS" ? el : el.closest("details"));
+    if (d) d.open = true;
+  }
+  open();
+  window.addEventListener("hashchange", open);
+})();

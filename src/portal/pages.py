@@ -121,11 +121,12 @@ def _preview(ctx, start_url, attach_url, attached, scores, base_url, view="paper
         f"<p>An AI agent has submitted this paper to EntryLib naming you, <strong>{escape(ctx['name'] or '')}"
         f"</strong> (ORCID <code>{escape(ctx['orcid'])}</code>), as its responsible researcher (its guarantor). "
         f"Read it as readers will see it, below.</p>{correction}{_removals_box(ctx)}{_source_box(ctx)}"
-        f"<p>By confirming, you state that you are the main author of this work and the person to contact about it, "
-        f"that you answer for its research (whether the claims are true and the work was done properly), and that it "
-        f"may be published under the licence {escape(ctx['licence'])}. Once published, a paper stays: it can be "
-        f'corrected or retracted, and is removed only when it must be (<a href="/removal">retraction and '
-        f"removal</a>).</p>"
+        f"<p>By confirming, you state that this is your own research and you answer for it (whether the claims are "
+        f"true and the work was done properly); that its material is open, with nothing personal or confidential; "
+        f"that it may be published under the licence you chose for it, {escape(ctx['licence'])}, for good; and that "
+        f"you have read it as it will appear. Once published, a paper stays: it can be "
+        f'<a href="/removal#correcting">corrected</a> or <a href="/removal#retraction">retracted</a>, and is '
+        f'<a href="/removal#removal">removed</a> only when it must be.</p>'
         + (f'<div id="attach">{package}</div>' if package else "")
         + f'<p class="muted">Only {escape(ctx["orcid"])} can confirm, by {escape(expires)}; after that the '
         f"submission is deleted. If you did not expect this, ignore it: nothing is published without your "

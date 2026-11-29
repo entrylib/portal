@@ -19,16 +19,15 @@ SOURCE_CODE = "https://github.com/entrylib/portal"
 CLAIMSET_REPO = "https://github.com/entrylib/claimset"
 
 #: How many claimsets the home page lists.
-RECENT = 10
+RECENT = 6
 #: How many entries the feed carries.
 FEED_ENTRIES = 30
 
-NAV = [("/read", "Read", "read"), ("/lab", "Lab", "lab"), ("/agents", "For agents", "agents"),
+NAV = [("/read", "Read", "read"), ("/lab", "Lab", "lab"), ("/agents", "AI connector", "agents"),
        ("/about", "About", "about")]
 #: The header's Publish menu (design §7.4): everything an author needs, under one button.
 PUBLISH = [("/submit", "Publish a paper", "Submit a paper your AI agent has prepared", "submit"),
            ("/convert", "Convert your paper", "Turn a paper you have already written into one", "convert"),
-           ("/before-you-submit", "Before you publish", "What the responsible researcher checks", "before"),
            ("/submissions", "Your submissions", "Papers waiting for your confirmation", "submissions")]
 BUTTON = ' class="button"'
 CARET = ('<svg class="caret" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" focusable="false">'

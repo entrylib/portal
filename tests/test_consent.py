@@ -68,6 +68,9 @@ def test_the_consent_page_previews_the_paper(app_client):
     assert 'data-view="paper"' in page and 'id="claims"' in page and 'class="panel"' in page   # the paper view
     assert "0000.000000" not in page                                          # the placeholder ID is never shown
     assert "By confirming, you state" in page and "responsible researcher" in page
+    assert "under the licence you chose for it, " in page and "nothing personal or confidential" in page
+    for anchor in ("correcting", "retraction", "removal"):                    # each word links its policy section
+        assert f'href="/removal#{anchor}"' in page
     # the switch leads to the record of the same preview, on the consent page, and back
     assert f'<a href="/consent/{token}" aria-current="page"' in page and f'href="/consent/{token}?view=record"' in page
     assert 'href="/p/' not in page.split('class="cs-page')[1].split("</article>")[0].replace(
