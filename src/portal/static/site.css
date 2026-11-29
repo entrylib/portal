@@ -651,8 +651,6 @@ details.more > summary { cursor: pointer; font-weight: 600; font-size: 19px; }
 .service > summary { cursor: pointer; padding: 12px 14px; list-style: none; display: flex; align-items: center;
   gap: 12px; }
 .svc-logo { width: 26px; height: 26px; flex: none; }          /* each brand's own logo, as its owner provides it */
-.svc-mono { display: grid; place-items: center; border-radius: 50%; background: var(--panel); border: 1px solid var(--rule);
-  font-weight: 700; font-size: 14px; color: var(--muted); box-sizing: border-box; }
 .logo-dark { display: none; }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .logo-light { display: none; }

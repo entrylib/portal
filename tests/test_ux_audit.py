@@ -484,9 +484,10 @@ def test_the_ai_connector_page_gives_each_service_its_steps():
     assert cards == ["Claude", "ChatGPT", "Gemini", "Grok", "Kimi", "Perplexity",
                      "Claude Code", "Codex", "Gemini CLI", "Cursor", "Visual Studio Code", "JetBrains"]
     img = Path(site.__file__).parent / "static" / "img"
+    assert 'class="svc-logo svc-mono"' not in page                            # every card has its logo
     for src in set(re.findall(r'<img class="svc-logo[^"]*" src="/img/([^"]+)"', page)):
         assert (img / src).is_file(), src                                      # each logo is the site's own file
-        assert "<script" not in (img / src).read_text()
+        assert src.endswith(".png") or "<script" not in (img / src).read_text()
     assert "Product names and logos belong to their owners" in page
     assert '<details class="service" open>' not in page                     # all closed
     assert page.count('class="guide"><a href="https://') == len(cards)       # each links its own guide
