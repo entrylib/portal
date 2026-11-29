@@ -1,4 +1,4 @@
-"""The site's menu (design §7.4, Header): Read, Lab, For agents, About, and one Publish menu with everything an author
+"""The site's menu (design §7.4, Header): Read, Lab, AI connector, About, and one Publish menu with everything an author
 needs; the phone menu holds the same links and the Publish group; the page a reader is on is marked."""
 
 import re

@@ -23,7 +23,7 @@ RECENT = 10
 #: How many entries the feed carries.
 FEED_ENTRIES = 30
 
-NAV = [("/read", "Read", "read"), ("/lab", "Lab", "lab"), ("/agents", "For agents", "agents"),
+NAV = [("/read", "Read", "read"), ("/lab", "Lab", "lab"), ("/agents", "AI connector", "agents"),
        ("/about", "About", "about")]
 #: The header's Publish menu (design §7.4): everything an author needs, under one button.
 PUBLISH = [("/submit", "Publish a paper", "Submit a paper your AI agent has prepared", "submit"),

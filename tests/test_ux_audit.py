@@ -396,9 +396,8 @@ def test_lab_and_convert_say_what_a_newcomer_needs():
         assert "we do not recommend it" in page
     assert "You need:" in convert and "perhaps already published" not in convert
     assert "a chat assistant, only a short one" in convert
-    for name in ("lab.html", "agents.html"):
-        page = (pages / name).read_text()
-        assert "claimset init" in page and "claimset skill install" not in page
+    page = (pages / "lab.html").read_text()
+    assert "claimset init" in page and "claimset skill install" not in page
 
 
 def test_the_lab_page_gives_one_line_and_who_does_what():
@@ -456,3 +455,20 @@ def test_fixed_pages_share_the_paper_layout_and_the_site_parts():
         assert f"{part} " in css, part
     for old in (".connect.start", ".say ", ".trust", ".flow ", ".example "):
         assert old not in css, old
+
+
+def test_the_ai_connector_page_gives_each_service_its_steps():
+    """Design §7.4, *AI connector*: the address to copy; one closed card per service with its steps, every command with
+    the address filled in, and a link to the vendor's own guide; the ones that cannot connect are named."""
+    page = site.fixed_page("agents", BASE)
+    assert "<h1>AI connector</h1>" in page and 'data-copy="mcp-url"' in page and f"{BASE}/mcp</p>" in page
+    cards = re.findall(r'<details class="service"><summary><strong>([^<]+)</strong>', page)
+    assert cards == ["Claude", "ChatGPT", "Gemini", "Grok", "Kimi", "Perplexity", "Le Chat",
+                     "Claude Code", "Codex", "Gemini CLI", "Cursor", "VS Code"]
+    assert '<details class="service" open>' not in page                     # all closed
+    assert page.count('class="guide"><a href="https://') == len(cards)       # each links its own guide
+    for cmd in re.findall(r'<pre class="cmd" id="([^"]+)">', page):
+        assert f'data-copy="{cmd}"' in page
+    assert "{base}" not in page and f"claude mcp add --transport http entrylib {BASE}/mcp" in page
+    assert "Not yet: DeepSeek, Qwen." in page and 'id="formats"' in page
+    assert ">AI connector</a>" in page and ">For agents</a>" not in page      # in the menu too

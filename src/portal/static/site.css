@@ -568,7 +568,8 @@ details.more > summary { cursor: pointer; font-weight: 600; font-size: 19px; }
    secondary one), .alt-path (one line to another way), .band (a tinted section, with .band-note), .timeline (who
    does what: li.you and li.agent, each with .dot, .role, strong and a few words; .numbered, li.step with its number
    in .dot), .features (icon, strong and span; .two for two columns), .features-note, .feature-card (one example,
-   linked), .scale, .legend, .cards, .id-parts (below), details.more (a fold; a link to its id opens it). */
+   linked), .scale, .legend, .cards, .id-parts, .services, .not-yet, .asks (below), details.more (a fold; a link to its
+   id opens it). */
 .page-text .page-head h1 { font-size: clamp(30px, 4.5vw, 42px); margin: 0 0 8px; }
 .page-text .page-head .for-ai { margin: 0; }
 .page-text .page-head { margin-bottom: 20px; }
@@ -620,7 +621,7 @@ details.more > summary { cursor: pointer; font-weight: 600; font-size: 19px; }
 @media (max-width: 760px) {
   .features, .features.two { grid-template-columns: 1fr; gap: 14px; }
   .band { padding: 18px 14px 14px; }
-  .cards { grid-template-columns: 1fr; }
+  .cards, .services { grid-template-columns: 1fr; }
   .legend { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .id-parts { font-size: 15px; }
 }
@@ -640,6 +641,34 @@ details.more > summary { cursor: pointer; font-weight: 600; font-size: 19px; }
 .timeline.numbered .dot { background: var(--accent); color: var(--ground); font-weight: 700; font-size: 15px; }
 .popup.help .popup-body ol.timeline { padding-left: 0; }
 .popup.help .popup-body .timeline li { margin: 0; }
+/* .services: a grid of closed cards of the same size (details.service: a name and a few words), one opens across the
+   row to its steps (ol, pre.cmd with its copy button, p.guide); .not-yet: what cannot be done yet, and what instead;
+   .asks: example requests, as chat bubbles. */
+.services { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: dense; gap: 10px;
+  margin: 12px 0; }
+.service { border: 1px solid var(--rule-light); border-radius: 8px; background: var(--ground); min-width: 0; }
+.service[open] { grid-column: 1 / -1; border-color: var(--rule); }
+.service > summary { cursor: pointer; padding: 12px 14px; list-style: none; display: flex; flex-direction: column;
+  gap: 2px; }
+.service > summary::-webkit-details-marker { display: none; }
+.service > summary strong { font-size: 17px; }
+.service > summary strong::after { content: " \203A"; color: var(--muted); }
+.service[open] > summary strong::after { content: " \2304"; }
+.service > summary span { font-size: 14px; color: var(--muted); }
+.service > :not(summary) { margin-left: 14px; margin-right: 14px; }
+.service ol { padding-left: 20px; margin-top: 0; }
+.service li { margin: 4px 0; font-size: 15px; }
+.service .guide { margin-bottom: 14px; font-size: 15px; }
+.service .copy-row { margin-top: 6px; margin-bottom: 8px; }
+pre.cmd { background: var(--panel); border: 1px solid var(--rule-light); border-radius: 6px; padding: 10px 12px;
+  white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; margin-top: 4px; margin-bottom: 0; }
+.not-yet { margin: 8px 0 0; padding: 12px 14px; border: 1px dashed var(--rule); border-radius: 8px; font-size: 15px;
+  color: var(--muted); }
+.not-yet strong { color: var(--ink); }
+.asks { list-style: none; padding: 0; margin: 14px 0 18px; display: grid; gap: 8px; }
+.asks li { background: var(--ground); border: 1px solid var(--rule-light); border-radius: 18px 18px 18px 4px;
+  padding: 10px 14px; margin: 0; font-size: 16px; max-width: 36rem; }
+.table-wrap td:first-child code { white-space: nowrap; overflow-wrap: normal; }
 /* .scale: bands of a score, one coloured segment each, as wide as its range; .legend: dots, each a word and a few
    more; .cards: small boxes in two columns, each a label chip and a line; .id-parts: an identifier taken apart, each
    part coloured and named under it. */
