@@ -668,7 +668,7 @@ pre.cmd { background: var(--panel); border: 1px solid var(--rule-light); border-
 .asks { list-style: none; padding: 0; margin: 14px 0 18px; display: grid; gap: 8px; }
 .asks li { background: var(--ground); border: 1px solid var(--rule-light); border-radius: 18px 18px 18px 4px;
   padding: 10px 14px; margin: 0; font-size: 16px; max-width: 36rem; }
-.table-wrap td:first-child code { white-space: nowrap; overflow-wrap: normal; }
+.addresses td:first-child code { white-space: nowrap; overflow-wrap: normal; }   /* AI connector: one address a line */
 /* The home page (design §7.4, *Home page*): three points under the lead, three paths with icons, and the recent
    papers with two lines of summary each. */
 .home-points { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 6px 0 18px; }
