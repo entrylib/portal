@@ -654,11 +654,12 @@ def test_a_claim_heading_takes_its_score_colour_and_links_its_page():
     out = paper.render(doc, "/p/2026.000099/record", scores=scores, claim_url=lambda cid: f"/p/2026.000099/{cid}")
     claims = {sid: block for sid, _t, _n, block in out["sections"]}["claims"]
     c1, c3 = article(claims, "C1"), article(claims, "C3")
-    assert '<span class="pv-claim-id band-high" title="Support 94, well supported">Claim C1' in c1
-    assert '<span class="pv-claim-id band-low" title="Support 55, weakly supported">Claim C3.</span>' in c3
+    assert '<span class="pv-head-text band-high" title="Support 94, well supported">' in c1
+    assert '<span class="pv-head-text band-low" title="Support 55, weakly supported">' in c3
+    assert '<span class="pv-claim-id">Claim C3.</span>' in c3                    # the colour is the whole heading's
     start = '<a class="pv-claim-link" href="/p/2026.000099/C3" title="The page of this claim">'
     link = c3.split(start)[1].split("</a>")[0]
     assert '<span class="pv-name">A weighted median</span>' in link and "<a " not in link      # no link inside it
     assert c3.index("</a>") < c3.index('<span class="pv-tags">')                                 # the tags outside
     c2 = article(claims, "C2")
-    assert '<span class="pv-claim-id">Claim C2' in c2                       # no score: no colour, nothing guessed
+    assert '<span class="pv-head-text">' in c2                              # no score: no colour, nothing guessed

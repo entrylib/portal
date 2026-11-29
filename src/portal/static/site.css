@@ -810,8 +810,11 @@ form.inline { display: inline; margin-left: 8px; }
 .pv-assumes .pv-label { margin-right: 6px; }
 .pv-claim > h3 + .pv-defs, .pv-claim > h3 + .pv-assumes { margin-top: 10px; }
 .pv-claim-link { color: inherit; text-decoration: none; border-bottom: 1px solid var(--rule); }
-.pv-claim h3 a.pv-claim-link { color: var(--ink); }      /* the heading reads as a heading; its label keeps its band */
-.pv-claim h3 a.pv-claim-link:hover .pv-name { color: var(--accent); }
+/* A claim's heading in the colour of its Support band, link included (design §7.4, *A leaner paper page*) */
+.pv-head-text.band-high { color: var(--high); }
+.pv-head-text.band-medium { color: var(--medium); }
+.pv-head-text.band-low { color: var(--low); }
+.pv-claim h3 a.pv-claim-link, .pv-claim h3 a.pv-claim-link:hover { color: inherit; }
 .pv-claim-link:hover { color: var(--accent); border-bottom-color: currentColor; }
 .pv-name { font-style: italic; }
 .pv-how { margin-left: auto; font-size: 13px; letter-spacing: .04em; color: var(--muted); border: 1px solid var(--rule); border-radius: 3px; padding: 0 7px; white-space: nowrap; }

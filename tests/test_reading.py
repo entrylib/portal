@@ -294,9 +294,8 @@ def test_claim_pages(env):
     paper = (out / "p" / f"{KEY}.html").read_text()
     assert paper.count(f'class="cs-claim-page" href="/p/{KEY}/C2"') == 1
     link = f'<a class="pv-claim-link" href="/p/{KEY}/C2" title="The page of this claim">'
-    head = paper.split(link)[1].split("</a>")[0]
-    label = r'<span class="pv-claim-id band-(high|medium|low)" title="Support \d+, [a-z ]+">Claim C2'
-    assert re.match(label, head), head
+    band = r'<span class="pv-head-text band-(high|medium|low)" title="Support \d+, [a-z ]+">'
+    assert re.search(band + re.escape(link) + '<span class="pv-claim-id">Claim C2', paper)
     sitemap = (out / "sitemap.xml").read_text()
     assert f"<loc>{BASE}/p/{KEY}/C2</loc>" in sitemap and f"<loc>{BASE}/p/{KEY}/C1</loc>" not in sitemap
 

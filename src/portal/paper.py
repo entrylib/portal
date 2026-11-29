@@ -537,20 +537,19 @@ class _View:
         tags += [f'<span class="pv-how">{esc(how)}</span>'] if how else []
         # one line: "Claim C1." (a link to the claim's own page, where it has one) and the name, the tags at the
         # right (design §7.4, *A leaner paper page*)
-        # "Claim C1." in the colour of the claim's Support band, the score and band in its title; the whole heading,
-        # label and name, links to the claim's own page where it has one (design §7.4, *A leaner paper page*)
+        # the whole heading, "Claim C1." and the name, in the colour of the claim's Support band, the score and band in
+        # its title, and a link to the claim's own page where it has one (design §7.4, *A leaner paper page*)
         sc = self.scores.get(cid) if isinstance(self.scores, dict) else None
         band = sc.get("band") if isinstance(sc, dict) and sc.get("band") in score_html.BANDS else None
         hint = (f' title="{esc(score_html.NAME)} {esc(sc.get("score"))}, '
                 f'{esc(score_html.BANDS[band].lower())}"') if band else ""
-        called = (f'<span class="pv-claim-id{" band-" + band if band else ""}"{hint}>'
-                  f"{self.called(c)} {esc(cid)}{'.' if name else ''}</span>")
+        called = f'<span class="pv-claim-id">{self.called(c)} {esc(cid)}{"." if name else ""}</span>'
         shown = re.sub(r"</?a\b[^>]*>", "", textview.html(name)) if name else ""      # no link inside the link
         text = called + (f' <span class="pv-name">{shown}</span>' if name else "")
         own = self.claim_url(cid) if callable(self.claim_url) else None
         if isinstance(own, str) and own:
             text = f'<a class="pv-claim-link" href="{esc(own)}" title="The page of this claim">{text}</a>'
-        head = (f'<h3><span class="pv-head-text">{text}</span>'
+        head = (f'<h3><span class="pv-head-text{" band-" + band if band else ""}"{hint}>{text}</span>'
                 + (f'<span class="pv-tags">{"".join(tags)}</span>' if tags else "") + "</h3>")
         summary = c.get("summary")
         plain = (f'<p class="pv-summary">{self.text(summary)}</p>'
