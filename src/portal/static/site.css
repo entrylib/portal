@@ -568,7 +568,7 @@ details.more > summary { cursor: pointer; font-weight: 600; font-size: 19px; }
    secondary one), .alt-path (one line to another way), .band (a tinted section, with .band-note), .timeline (who
    does what: li.you and li.agent, each with .dot, .role, strong and a few words; .numbered, li.step with its number
    in .dot), .features (icon, strong and span; .two for two columns), .features-note, .feature-card (one example,
-   linked), .scale, .legend, .cards, .id-parts, .services, .not-yet, .asks, .checklist (below), details.more (a fold; a link to its
+   linked), .scale, .legend, .boxes, .id-parts, .services, .not-yet, .asks, .checklist (below), details.more (a fold; a link to its
    id opens it). */
 .page-text .page-head h1 { font-size: clamp(30px, 4.5vw, 42px); margin: 0 0 8px; }
 .page-text .page-head .for-ai { margin: 0; }
@@ -621,7 +621,7 @@ details.more > summary { cursor: pointer; font-weight: 600; font-size: 19px; }
 @media (max-width: 760px) {
   .features, .features.two { grid-template-columns: 1fr; gap: 14px; }
   .band { padding: 18px 14px 14px; }
-  .cards, .services, .checklist { grid-template-columns: 1fr; }
+  .boxes, .services, .checklist { grid-template-columns: 1fr; }
   .legend { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .id-parts { font-size: 15px; }
 }
@@ -678,7 +678,7 @@ pre.cmd { background: var(--panel); border: 1px solid var(--rule-light); border-
 .checklist strong { display: block; font-size: 16px; }
 .checklist span { font-size: 14px; color: var(--muted); line-height: 1.4; }
 /* .scale: bands of a score, one coloured segment each, as wide as its range; .legend: dots, each a word and a few
-   more; .cards: small boxes in two columns, each a label chip and a line; .id-parts: an identifier taken apart, each
+   more; .boxes: small boxes in two columns (not .cards, the lists of papers), each a label chip and a line; .id-parts: an identifier taken apart, each
    part coloured and named under it. */
 .scale { display: grid; grid-template-columns: 60fr 20fr 21fr; margin: 14px 0 6px; border-radius: 6px; overflow: hidden;
   font-size: 14px; }
@@ -693,10 +693,10 @@ pre.cmd { background: var(--panel); border: 1px solid var(--rule-light); border-
 .legend strong { display: block; color: var(--ink); font-size: 15px; }
 .legend strong::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 50%;
   background: var(--cs-green); margin-right: 6px; }
-.cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 14px 0; }
-.cards > div { border: 1px solid var(--rule-light); border-radius: 8px; padding: 12px 14px; font-size: 15px;
+.boxes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 14px 0; }
+.boxes > div { border: 1px solid var(--rule-light); border-radius: 8px; padding: 12px 14px; font-size: 15px;
   color: var(--muted); line-height: 1.45; }
-.cards .origin { margin-bottom: 6px; }
+.boxes .origin { margin-bottom: 6px; }
 .id-parts { display: flex; flex-wrap: wrap; margin: 16px 0 8px; font-family: ui-monospace, monospace; font-size: 19px; }
 .id-parts > span { display: flex; flex-direction: column; align-items: center; padding: 6px 2px 0; }
 .id-parts code { background: none; padding: 0 1px; font-size: inherit; }

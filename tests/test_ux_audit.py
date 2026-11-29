@@ -469,6 +469,7 @@ def test_fixed_pages_share_the_paper_layout_and_the_site_parts():
     assert css.count("--text-width:") == 1 and "minmax(0, var(--text-width)) var(--rail-width)" in css
     for part in (".copy-box", ".copy-line", ".band", ".timeline", ".features", ".feature-card", ".alt-path"):
         assert f"{part} " in css, part
+    assert css.count("\n.cards {") == 1                    # the lists of papers; About's boxes are .boxes
     for old in (".connect.start", ".say ", ".trust", ".flow ", ".example "):
         assert old not in css, old
 
