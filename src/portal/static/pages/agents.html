@@ -13,31 +13,31 @@ address</button></p>
 
 <h2>Chat assistants</h2>
 <div class="services">
-<details class="service"><summary><strong>Claude</strong><span>claude.ai and the desktop app · every plan</span></summary><ol>
+<details class="service"><summary><img class="svc-logo" src="/img/logo-claude.svg" alt="" width="26" height="26"><strong>Claude</strong></summary><ol>
 <li><b>Customize › Connectors</b>, then <b>+ Add › Add custom connector</b>.</li>
 <li>Name <code>entrylib</code>, URL <code>{base}/mcp</code>, then <b>Continue</b>.</li>
 <li>Under <b>Authentication</b> choose <b>No sign in</b>, then <b>Add</b>.</li></ol>
 <p class="small">Free plans allow one custom connector. On Team and Enterprise, an owner adds it in <b>Organization settings › Connectors</b>.</p><p class="guide"><a href="https://support.claude.com/en/articles/11175166-getting-started-with-custom-connectors-using-remote-mcp">Claude's own guide ↗</a></p></details>
-<details class="service"><summary><strong>ChatGPT</strong><span>Business and Enterprise/Edu, on the web</span></summary><ol>
-<li>Open <b>Plugins</b>, select <b>+</b>, then <b>Add custom MCP server</b>.</li>
+<details class="service"><summary><img class="svc-logo logo-light" src="/img/logo-openai.svg" alt="" width="26" height="26"><img class="svc-logo logo-dark" src="/img/logo-openai-white.svg" alt="" width="26" height="26"><strong>ChatGPT</strong></summary><ol>
+<li>On the web, open <b>Plugins</b>, select <b>+</b>, then <b>Add custom MCP server</b>.</li>
 <li>Enter <code>{base}/mcp</code>, with no authentication.</li>
 <li>Select <b>Create as a plugin</b>. In a chat, type <b>@</b> and choose it.</li></ol>
-<p class="small">On Business, only admins and owners can add one; on Enterprise/Edu, admins and the members they allow.</p><p class="guide"><a href="https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt">ChatGPT's own guide ↗</a></p></details>
-<details class="service"><summary><strong>Gemini</strong><span>the web app · personal Google account, in the US</span></summary><ol>
+<p class="small">Business and Enterprise/Edu plans only. On Business, only admins and owners can add one; on Enterprise/Edu, admins and the members they allow.</p><p class="guide"><a href="https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt">ChatGPT's own guide ↗</a></p></details>
+<details class="service"><summary><img class="svc-logo" src="/img/logo-gemini.svg" alt="" width="26" height="26"><strong>Gemini</strong></summary><ol>
 <li><b>Settings › Connected Apps</b>.</li>
 <li>Under <b>Custom apps</b>, <b>Add a custom app</b> and enter <code>{base}/mcp</code>.</li>
 <li>In a chat, type <b>@</b> and choose it. It works on the phone app too.</li></ol>
-<p class="small">You must be 18 or over, with History on.</p><p class="guide"><a href="https://support.google.com/gemini/answer/17209137">Gemini's own guide ↗</a></p></details>
-<details class="service"><summary><strong>Grok</strong><span>xAI · every user</span></summary><ol>
-<li>Go to <b>grok.com/connectors</b>.</li>
+<p class="small">The web app, with a personal Google account, in the US; 18 or over, with History on.</p><p class="guide"><a href="https://support.google.com/gemini/answer/17209137">Gemini's own guide ↗</a></p></details>
+<details class="service"><summary><span class="svc-logo svc-mono" aria-hidden="true">G</span><strong>Grok</strong></summary><ol>
+<li>Go to <b>grok.com/connectors</b>; every user can.</li>
 <li>Select <b>New Connector</b>, then <b>Custom</b>.</li>
 <li>Enter <code>{base}/mcp</code>.</li></ol>
 <p class="small">On Grok Business and Enterprise, a team admin must add the connector first.</p><p class="guide"><a href="https://docs.x.ai/grok/connectors">Grok's own guide ↗</a></p></details>
-<details class="service"><summary><strong>Kimi</strong><span>the Kimi Work desktop app</span></summary><ol>
-<li>In a conversation, type <b>/</b> and choose <b>Plugin Builder</b>.</li>
+<details class="service"><summary><img class="svc-logo logo-light" src="/img/logo-kimi.svg" alt="" width="26" height="26"><img class="svc-logo logo-dark" src="/img/logo-kimi-white.svg" alt="" width="26" height="26"><strong>Kimi</strong></summary><ol>
+<li>In the <b>Kimi Work</b> desktop app, type <b>/</b> and choose <b>Plugin Builder</b>.</li>
 <li>Ask it to import <code>https://github.com/entrylib/portal</code>: it reads EntryLib's MCP Registry entry and makes a plugin of it.</li>
 <li>Open <b>Plugins › Personal</b> and select <b>+</b> to install it.</li></ol><p class="guide"><a href="https://www.kimi.com/en/help/plugins-and-skills/create">Kimi's own guide ↗</a></p></details>
-<details class="service"><summary><strong>Perplexity</strong><span>your own account, or your organization</span></summary><ol>
+<details class="service"><summary><img class="svc-logo" src="/img/logo-perplexity.svg" alt="" width="26" height="26"><strong>Perplexity</strong></summary><ol>
 <li><b>Plugins › Add custom › Add MCP connector</b>, then <b>Remote</b>.</li>
 <li>Name <code>EntryLib</code>, MCP server URL <code>{base}/mcp</code>. Under <b>Advanced</b>: Authentication <b>None</b>, Transport <b>Streamable HTTP</b>.</li>
 <li>Tick the acknowledgement and select <b>Add</b>.</li></ol>
@@ -47,18 +47,19 @@ address</button></p>
 
 <h2>Coding assistants</h2>
 <div class="services">
-<details class="service"><summary><strong>Claude Code</strong><span>one command</span></summary><pre class="cmd" id="cmd1">claude mcp add --transport http entrylib {base}/mcp</pre><p class="copy-row"><button type="button" class="button-quiet" data-copy="cmd1" data-copied="Copied" hidden>Copy</button></p><p class="small">Add <code>--scope user</code> to have it in every project.</p><p class="guide"><a href="https://code.claude.com/docs/en/mcp">Claude Code's own guide ↗</a></p></details>
-<details class="service"><summary><strong>Codex</strong><span>OpenAI · one command</span></summary><pre class="cmd" id="cmd2">codex mcp add entrylib --url {base}/mcp</pre><p class="copy-row"><button type="button" class="button-quiet" data-copy="cmd2" data-copied="Copied" hidden>Copy</button></p><p class="guide"><a href="https://developers.openai.com/codex/mcp">Codex's own guide ↗</a></p></details>
-<details class="service"><summary><strong>Gemini CLI</strong><span>one command</span></summary><pre class="cmd" id="cmd3">gemini mcp add --transport http entrylib {base}/mcp</pre><p class="copy-row"><button type="button" class="button-quiet" data-copy="cmd3" data-copied="Copied" hidden>Copy</button></p><p class="guide"><a href="https://geminicli.com/docs/tools/mcp-server/">Gemini CLI's own guide ↗</a></p></details>
-<details class="service"><summary><strong>Cursor</strong><span>a line in mcp.json</span></summary><p>Add to <code>~/.cursor/mcp.json</code> (every project) or <code>.cursor/mcp.json</code> (one project):</p><pre class="cmd" id="cmd4">{&quot;mcpServers&quot;: {&quot;entrylib&quot;: {&quot;url&quot;: &quot;{base}/mcp&quot;}}}</pre><p class="copy-row"><button type="button" class="button-quiet" data-copy="cmd4" data-copied="Copied" hidden>Copy</button></p><p class="guide"><a href="https://cursor.com/docs/mcp">Cursor's own guide ↗</a></p></details>
-<details class="service"><summary><strong>VS Code</strong><span>GitHub Copilot</span></summary><ol>
+<details class="service"><summary><img class="svc-logo" src="/img/logo-claude.svg" alt="" width="26" height="26"><strong>Claude Code</strong></summary><pre class="cmd" id="cmd1">claude mcp add --transport http entrylib {base}/mcp</pre><p class="copy-row"><button type="button" class="button-quiet" data-copy="cmd1" data-copied="Copied" hidden>Copy</button></p><p class="small">Add <code>--scope user</code> to have it in every project.</p><p class="guide"><a href="https://code.claude.com/docs/en/mcp">Claude Code's own guide ↗</a></p></details>
+<details class="service"><summary><img class="svc-logo logo-light" src="/img/logo-openai.svg" alt="" width="26" height="26"><img class="svc-logo logo-dark" src="/img/logo-openai-white.svg" alt="" width="26" height="26"><strong>Codex</strong></summary><pre class="cmd" id="cmd2">codex mcp add entrylib --url {base}/mcp</pre><p class="copy-row"><button type="button" class="button-quiet" data-copy="cmd2" data-copied="Copied" hidden>Copy</button></p><p class="guide"><a href="https://developers.openai.com/codex/mcp">Codex's own guide ↗</a></p></details>
+<details class="service"><summary><img class="svc-logo" src="/img/logo-gemini.svg" alt="" width="26" height="26"><strong>Gemini CLI</strong></summary><pre class="cmd" id="cmd3">gemini mcp add --transport http entrylib {base}/mcp</pre><p class="copy-row"><button type="button" class="button-quiet" data-copy="cmd3" data-copied="Copied" hidden>Copy</button></p><p class="guide"><a href="https://geminicli.com/docs/tools/mcp-server/">Gemini CLI's own guide ↗</a></p></details>
+<details class="service"><summary><img class="svc-logo logo-light" src="/img/logo-cursor.svg" alt="" width="26" height="26"><img class="svc-logo logo-dark" src="/img/logo-cursor-white.svg" alt="" width="26" height="26"><strong>Cursor</strong></summary><p>Add to <code>~/.cursor/mcp.json</code> (every project) or <code>.cursor/mcp.json</code> (one project):</p><pre class="cmd" id="cmd4">{&quot;mcpServers&quot;: {&quot;entrylib&quot;: {&quot;url&quot;: &quot;{base}/mcp&quot;}}}</pre><p class="copy-row"><button type="button" class="button-quiet" data-copy="cmd4" data-copied="Copied" hidden>Copy</button></p><p class="guide"><a href="https://cursor.com/docs/mcp">Cursor's own guide ↗</a></p></details>
+<details class="service"><summary><img class="svc-logo" src="/img/logo-vscode.svg" alt="" width="26" height="26"><strong>Visual Studio Code</strong></summary><ol>
 <li>Run <b>Chat: Open Customizations</b>, select <b>MCP Servers</b>, then <b>Add Server (+)</b>.</li>
 <li>Choose <b>HTTP (HTTP or Server-Sent Events)</b> and enter <code>{base}/mcp</code>.</li>
-<li>Select <b>Global</b>, then <b>Copilot Global</b>.</li></ol><p class="guide"><a href="https://code.visualstudio.com/docs/agent-customization/mcp-servers">VS Code's own guide ↗</a></p></details>
-<details class="service"><summary><strong>JetBrains</strong><span>AI Assistant</span></summary><ol><li><b>Settings | Tools | AI Assistant | Model Context Protocol (MCP)</b>, then <b>Add</b>.</li><li>Paste this configuration:</li></ol><pre class="cmd" id="cmd-jetbrains">{&quot;mcpServers&quot;: {&quot;entrylib&quot;: {&quot;url&quot;: &quot;{base}/mcp&quot;}}}</pre><p class="copy-row"><button type="button" class="button-quiet" data-copy="cmd-jetbrains" data-copied="Copied" hidden>Copy</button></p><p class="guide"><a href="https://www.jetbrains.com/help/ai-assistant/mcp.html">JetBrains' own guide ↗</a></p></details>
+<li>Select <b>Global</b>, then <b>Copilot Global</b>.</li></ol><p class="guide"><a href="https://code.visualstudio.com/docs/agent-customization/mcp-servers">Visual Studio Code's own guide ↗</a></p></details>
+<details class="service"><summary><img class="svc-logo logo-light" src="/img/logo-jetbrains.svg" alt="" width="26" height="26"><img class="svc-logo logo-dark" src="/img/logo-jetbrains-white.svg" alt="" width="26" height="26"><strong>JetBrains</strong></summary><ol><li><b>Settings | Tools | AI Assistant | Model Context Protocol (MCP)</b>, then <b>Add</b>.</li><li>Paste this configuration:</li></ol><pre class="cmd" id="cmd-jetbrains">{&quot;mcpServers&quot;: {&quot;entrylib&quot;: {&quot;url&quot;: &quot;{base}/mcp&quot;}}}</pre><p class="copy-row"><button type="button" class="button-quiet" data-copy="cmd-jetbrains" data-copied="Copied" hidden>Copy</button></p><p class="guide"><a href="https://www.jetbrains.com/help/ai-assistant/mcp.html">JetBrains' own guide ↗</a></p></details>
 </div>
 <p class="small">Any other tool that supports remote MCP servers: add <code>{base}/mcp</code> as a Streamable HTTP
 server with no authentication.</p>
+<p class="small muted">Product names and logos belong to their owners; showing them here implies no endorsement.</p>
 
 <section class="band">
 <h2>Then ask it</h2>
