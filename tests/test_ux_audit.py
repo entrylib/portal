@@ -509,3 +509,11 @@ def test_the_home_page_is_short_and_shows_three_paths():
         d["paper"]["id"] = f"entrylib:2026.{n + 1:06d}"
     page = site.home(docs)
     assert page.count('<article class="card') == chrome.RECENT and 'href="/all">All papers \u2192</a>' in page
+
+
+def test_only_the_address_table_keeps_its_first_column_on_one_line():
+    """A rule for the AI connector's formats table squeezed the Lab's commands off the page: it is scoped to it."""
+    css = (Path(site.__file__).parent / "static" / "site.css").read_text()
+    assert ".table-wrap td:first-child code" not in css and ".addresses td:first-child code" in css
+    assert '<table class="addresses">' in site.fixed_page("agents", BASE)
+    assert '<table class="addresses">' not in site.fixed_page("lab", BASE)

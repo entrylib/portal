@@ -641,13 +641,13 @@ details.more > summary { cursor: pointer; font-weight: 600; font-size: 19px; }
 .timeline.numbered .dot { background: var(--accent); color: var(--ground); font-weight: 700; font-size: 15px; }
 .popup.help .popup-body ol.timeline { padding-left: 0; }
 .popup.help .popup-body .timeline li { margin: 0; }
-/* .services: a grid of closed cards of the same size (details.service: a name and a few words), one opens across the
-   row to its steps (ol, pre.cmd with its copy button, p.guide); .not-yet: what cannot be done yet, and what instead;
+/* .services: a grid of closed cards of the same size (details.service: a name and a few words); one opens in place,
+   in its column, to its steps, and only what is below it moves down (ol, pre.cmd with its copy button, p.guide); .not-yet: what cannot be done yet, and what instead;
    .asks: example requests, as chat bubbles. */
-.services { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: dense; gap: 10px;
+.services { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 10px;
   margin: 12px 0; }
 .service { border: 1px solid var(--rule-light); border-radius: 8px; background: var(--ground); min-width: 0; }
-.service[open] { grid-column: 1 / -1; border-color: var(--rule); }
+.service[open] { border-color: var(--rule); }
 .service > summary { cursor: pointer; padding: 12px 14px; list-style: none; display: flex; flex-direction: column;
   gap: 2px; }
 .service > summary::-webkit-details-marker { display: none; }
@@ -668,7 +668,7 @@ pre.cmd { background: var(--panel); border: 1px solid var(--rule-light); border-
 .asks { list-style: none; padding: 0; margin: 14px 0 18px; display: grid; gap: 8px; }
 .asks li { background: var(--ground); border: 1px solid var(--rule-light); border-radius: 18px 18px 18px 4px;
   padding: 10px 14px; margin: 0; font-size: 16px; max-width: 36rem; }
-.table-wrap td:first-child code { white-space: nowrap; overflow-wrap: normal; }
+.addresses td:first-child code { white-space: nowrap; overflow-wrap: normal; }   /* AI connector: one address a line */
 /* The home page (design §7.4, *Home page*): three points under the lead, three paths with icons, and the recent
    papers with two lines of summary each. */
 .home-points { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 6px 0 18px; }
@@ -810,6 +810,11 @@ form.inline { display: inline; margin-left: 8px; }
 .pv-assumes .pv-label { margin-right: 6px; }
 .pv-claim > h3 + .pv-defs, .pv-claim > h3 + .pv-assumes { margin-top: 10px; }
 .pv-claim-link { color: inherit; text-decoration: none; border-bottom: 1px solid var(--rule); }
+/* A claim's heading in the colour of its Support band, link included (design §7.4, *A leaner paper page*) */
+.pv-head-text.band-high { color: var(--high); }
+.pv-head-text.band-medium { color: var(--medium); }
+.pv-head-text.band-low { color: var(--low); }
+.pv-claim h3 a.pv-claim-link, .pv-claim h3 a.pv-claim-link:hover { color: inherit; }
 .pv-claim-link:hover { color: var(--accent); border-bottom-color: currentColor; }
 .pv-name { font-style: italic; }
 .pv-how { margin-left: auto; font-size: 13px; letter-spacing: .04em; color: var(--muted); border: 1px solid var(--rule); border-radius: 3px; padding: 0 7px; white-space: nowrap; }
