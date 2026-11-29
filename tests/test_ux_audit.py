@@ -5,7 +5,7 @@ from pathlib import Path
 
 from publishing import BASE, example, write
 
-from portal import read, score_html, site, text
+from portal import chrome, read, score_html, site, text
 from portal.publish import publish
 
 KEY = "2026.000001"
@@ -162,18 +162,35 @@ def test_cards_say_how_an_entry_was_made_in_words():
 
 def test_about_names_the_guarantor_and_who_runs_it():
     about = site.fixed_page("about", BASE)
-    assert "responsible researcher" in about and '"Guarantor" is the format' in about
+    assert "responsible researcher</strong> (in the files, its <em>guarantor</em>)" in about
     assert 'id="governance"' in about and "runs it personally" in about
 
 
 def test_the_two_new_pages():
     caddy = (Path(__file__).parent.parent / "deploy" / "Caddyfile").read_text()
-    for name in ("how-to-judge", "before-you-submit"):
-        page = site.fixed_page(name, BASE)
-        assert "{" not in page.split("<main")[1].split("</main>")[0].replace("{ ", "")  # every placeholder filled
-        assert f"/{name}" in site.SITEMAP_PAGES and f" /{name} " in caddy
-    assert "nothing on EntryLib is peer review" in site.fixed_page("how-to-judge", BASE)
-    assert "within 48 hours" in site.fixed_page("before-you-submit", BASE)
+    page = site.fixed_page("how-to-judge", BASE)
+    assert "{" not in page.split("<main")[1].split("</main>")[0].replace("{ ", "")  # every placeholder filled
+    assert "/how-to-judge" in site.SITEMAP_PAGES and " /how-to-judge " in caddy
+    assert "nothing on EntryLib is peer review" in page
+    assert "/before-you-submit" not in site.SITEMAP_PAGES and " /before-you-submit " not in caddy   # now a redirect
+
+
+def test_before_you_confirm_is_a_checklist_on_publish_a_paper(app_client):
+    """Design §7.4, *Before you confirm*: four points only the responsible researcher can check, on Publish a paper;
+    the confirm page says them in its one sentence, with the paper's own licence; the old page redirects."""
+    page = site.submit_page((Path(site.__file__).parent / "static" / "submit.html").read_text())
+    assert 'id="checklist"' in page and page.count("<li><svg") == 4
+    for point in ("It is yours", "Its material is open and safe", "The licence is the one you chose",
+                  "You have read it as it will appear"):
+        assert f"<strong>{point}</strong>" in page
+    assert "{new_per_week}" not in page and "{versions_per_week}" not in page
+    for anchor in ("correcting", "retraction", "removal"):
+        assert f'href="/removal#{anchor}"' in page
+    r = app_client.get("/before-you-submit", follow_redirects=False)
+    assert r.status_code == 301 and r.headers["location"] == "/submit#checklist"
+    policy = (Path(site.__file__).parent / "static" / "pages" / "removal.html").read_text()
+    for anchor in ("correcting", "retraction", "removal"):
+        assert f'<h2 id="{anchor}">' in policy
 
 
 # Summaries and the convert page
@@ -191,10 +208,17 @@ def test_a_summary_leads_the_card_and_the_description():
 
 def test_the_convert_page():
     page = site.fixed_page("convert", BASE)
-    assert 'id="convert-prompt"' in page and 'data-copy="convert-prompt"' in page and "page.js" in page
-    assert "claimset-from-paper" in page and "Only the paper's authors" in page
+    assert 'id="convert-line"' in page and 'data-copy="convert-line"' in page and "page.js" in page
+    assert f"Turn my paper into a claimset for EntryLib, following {BASE}/convert.txt</p>" in page
+    assert f'<p class="for-ai">AI assistants, your instructions: <a href="{BASE}/convert.txt">' in page
+    assert "Only the paper's authors" in page and "claimset-from-paper" not in page     # the instructions: convert.txt
+    assert '<details class="more"' not in page and "What you get" in page     # nothing folded
+    assert re.findall(r'<li class="(you|agent)">', page) == ["you", "agent", "you", "you", "agent", "you"]
+    assert 'href="/p/2026.000012"' in page                                                # one converted paper
     caddy = (Path(__file__).parent.parent / "deploy" / "Caddyfile").read_text()
     assert "/convert" in site.SITEMAP_PAGES and " /convert " in caddy
+    assert "/convert.txt" in site.SITEMAP_PAGES and " /convert.txt " in caddy             # reachable, and indexed
+    assert "rewrite @assistant_convert /convert.txt" in caddy and "rewrite @wants_text_convert /convert.txt" in caddy
     assert 'href="/convert"' in (Path(site.__file__).parent / "static" / "pages" / "home.html").read_text()
 
 
@@ -222,17 +246,27 @@ def test_the_contents_count_evidence_and_arguments_apart():
 def test_about_has_a_glossary_preservation_and_the_early_stage():
     about = site.fixed_page("about", BASE)
     assert 'id="glossary"' in about and "<dt>Argument (W1, W2…)</dt>" in about
-    assert "would not be lost" in about and "EntryLib is new." in about
-    assert "<strong>Funding.</strong> EntryLib has no funding yet" in about        # who pays, and what if it closes
-    assert "Only the address entrylib.org would stop working" in about
+    assert "If it closes, papers stay" in about and "Opened on 9 November 2026" in about
+    assert "<strong>No funding yet</strong>" in about                              # who pays, and what if it closes
+    assert "Only the address entrylib.org would stop" in about
+    assert '<details class="more" id="glossary">' in about and 'href="#glossary"' in about  # folded, in the contents
     assert 'href="/about#glossary"' in site.INTRO_STRIP
-    assert "examples/submission-native.json" in site.fixed_page("before-you-submit", BASE)
 
 
 def test_summary_and_highlights_stay_open():
     js = (Path(site.__file__).parent / "static" / "page.js").read_text()
     assert "summary: true, highlights: true, brief: true" in js           # brief: older claimset releases
-    assert "<strong>Summary</strong>" in site.HOW_TO_READ and "<strong>Highlights</strong>" in site.HOW_TO_READ
+    assert "<strong>Summary</strong>" in site.HOW_TO_READ
+
+
+def test_how_to_read_is_one_trail_on_about_and_in_the_pop_up():
+    """Design §7.4, *About and How to read a paper page*: six numbered steps, written once, the same in both places."""
+    assert site.HOW_TO_READ.count('<li class="step">') == len(site.READING_STEPS) == 6
+    assert site.HOW_TO_READ in site.INTRO_STRIP and site.HOW_TO_READ in site.fixed_page("about", BASE)
+    css = (Path(site.__file__).parent / "static" / "site.css").read_text()
+    assert "dialog.help .popup-body { container-type: inline-size; }" in css and "@container (max-width: 700px)" in css
+    js = (Path(site.__file__).parent / "static" / "page.js").read_text()
+    assert 'el.tagName === "DETAILS"' in js                                          # a link to a fold opens it
 
 
 # The paper page from the package's blocks: order and names are the site's
@@ -370,15 +404,116 @@ def test_lab_and_convert_say_what_a_newcomer_needs():
     package's README give one start command."""
     pages = Path(site.__file__).parent / "static" / "pages"
     lab, convert = (pages / "lab.html").read_text(), (pages / "convert.html").read_text()
-    assert "What you need" in lab and "a remote you can push to" in lab and "desk mode" in lab
-    assert "What your agent will ask you" in lab
+    assert "You need:" in lab and "a git remote you can push to" in lab and "desk mode" in lab
     assert "Data you collect yourself" in lab                # not only computational work
-    assert 'href="/p/2026.000007">quantitative study</a>' in lab and 'href="/p/2026.000004">qualitative one</a>' in lab
+    assert 'href="/p/2026.000007"' in lab and 'href="/p/2026.000004">qualitative study</a>' in lab
     submit = (pages.parent / "submit.html").read_text()
-    for page in (lab, convert, submit):                     # possible without an agent, and not recommended
+    for page in (convert, submit):                          # possible without an agent, and not recommended
         assert "we do not recommend it" in page
-    assert "What you need" in convert and "perhaps already published" not in convert
-    assert "A chat assistant has a size limit" in convert
-    for name in ("lab.html", "agents.html"):
-        page = (pages / name).read_text()
-        assert "claimset init" in page and "claimset skill install" not in page
+    assert "You need:" in convert and "perhaps already published" not in convert
+    assert "a chat assistant, only a short one" in convert
+    page = (pages / "lab.html").read_text()
+    assert "claimset init" in page and "claimset skill install" not in page
+
+
+def test_the_lab_page_gives_one_line_and_who_does_what():
+    """/lab (design §7.4, decided 28 November 2026): one line for the agent, which runs the commands itself; one
+    timeline of who does what, a person's steps and the agent's; and, for an agent that cannot install claimset, one
+    line for any assistant pointing to /study-planning.txt."""
+    lab = (Path(site.__file__).parent / "static" / "pages" / "lab.html").read_text()
+    assert 'id="lab-line">Install claimset with pip, run claimset init,' in lab
+    assert "<code>claimset init</code>" not in lab                # the agent runs it, not the person
+    steps = re.findall(r'<li class="(you|agent)">', lab)
+    assert steps == ["you", "agent", "you", "agent", "agent", "you"]
+    assert lab.count('<span class="role">Agent</span>') == 3 and lab.count('<span class="role">You</span>') == 3
+    assert "Your agent can't install claimset?" in lab and 'href="#assistant"' in lab
+    assert 'id="plan-line">Help me plan a study before we run it, following {base}/study-planning.txt' in lab
+    assert '<pre id="plan-prompt">' not in lab                    # the message is in the file, not on the page
+    assert lab.count("<details") == 1                              # only the commands are folded
+
+
+def test_every_page_tells_an_ai_assistant_where_to_look():
+    """Design §7.4, *For AI assistants* (decided 28 November 2026): every page has one small line under its title, so
+    that a page copied into a chat tells the assistant where to go; a page with instructions of its own names them."""
+    base = chrome.base_url()
+    for name in site.PAGES:
+        page = site.fixed_page(name, base)
+        assert page.count('class="for-ai"') == 1, name
+        assert page.index('class="for-ai"') > page.index("</h1>"), name          # under the title
+    assert f"{base}/convert.txt" in site.fixed_page("convert", base).split('class="for-ai"')[1][:300]
+    lab = site.fixed_page("lab", base).split('class="for-ai"')[1][:400]
+    assert f"{base}/skills/claimset-lab.md" in lab and f"{base}/study-planning.txt" in lab
+    assert f"{base}/llms.txt" in site.fixed_page("about", base)
+    assert f"{base}/skills/claimset-submit.md" in site.submit_page("<p>Upload.</p>")
+    plain = chrome.shell("A page", '<div class="wrap prose"><h1>A page</h1><p>Text.</p></div>')
+    assert plain.count('class="for-ai"') == 1 and f"{base}/llms.txt" in plain
+    no_title = chrome.shell("A page", '<div class="wrap"><p>Text.</p></div>')
+    assert '<div class="wrap"><p class="for-ai">' in no_title
+    own = chrome.shell("A page", '<h1>A</h1>' + chrome.for_ai(("x", "https://e.org/x")))
+    assert own.count('class="for-ai"') == 1                                    # its own line, not two
+
+
+def test_fixed_pages_share_the_paper_layout_and_the_site_parts():
+    """Design §7.4, *Layouts*: every fixed page is laid out as a paper's page, one column of text with On this page in
+    the rail; the widths are set once; the parts are the site's, not a page's own."""
+    base = chrome.base_url()
+    for name in site.PAGES:
+        page = site.fixed_page(name, base)
+        assert 'class="cs-page entry page-text" data-view="paper"' in page, name
+        assert '<nav class="cs-toc"' in page and 'class="toc-top"' in page, name
+        head = page.split('class="cs-header entry-header page-head">')[1].split("</div>")[0]
+        assert "<h1>" in head and 'class="for-ai"' in head, name                 # the title and the AI line on top
+        for sid in re.findall(r'<h2[^>]* id="([^"]+)"', page):
+            assert f'href="#{sid}"' in page, (name, sid)                         # every section in the contents
+    css = (Path(site.__file__).parent / "static" / "site.css").read_text()
+    assert css.count("--text-width:") == 1 and "minmax(0, var(--text-width)) var(--rail-width)" in css
+    for part in (".copy-box", ".copy-line", ".band", ".timeline", ".features", ".feature-card", ".alt-path"):
+        assert f"{part} " in css, part
+    assert css.count("\n.cards {") == 1                    # the lists of papers; About's boxes are .boxes
+    for old in (".connect.start", ".say ", ".trust", ".flow ", ".example "):
+        assert old not in css, old
+
+
+def test_the_ai_connector_page_gives_each_service_its_steps():
+    """Design §7.4, *AI connector*: the address to copy; one closed card per service with its steps, every command with
+    the address filled in, and a link to the vendor's own guide; the ones that cannot connect are named."""
+    page = site.fixed_page("agents", BASE)
+    assert "<h1>AI connector</h1>" in page and 'data-copy="mcp-url"' in page and f"{BASE}/mcp</p>" in page
+    cards = re.findall(r'<details class="service"><summary><strong>([^<]+)</strong>', page)
+    assert cards == ["Claude", "ChatGPT", "Gemini", "Grok", "Kimi", "Perplexity",
+                     "Claude Code", "Codex", "Gemini CLI", "Cursor", "VS Code", "JetBrains"]
+    assert '<details class="service" open>' not in page                     # all closed
+    assert page.count('class="guide"><a href="https://') == len(cards)       # each links its own guide
+    for cmd in re.findall(r'<pre class="cmd" id="([^"]+)">', page):
+        assert f'data-copy="{cmd}"' in page
+    assert "{base}" not in page and f"claude mcp add --transport http entrylib {BASE}/mcp" in page
+    assert "Not yet: DeepSeek, Qwen." in page and 'id="formats"' in page
+    assert ">AI connector</a>" in page and ">For agents</a>" not in page      # in the menu too
+
+
+def test_the_home_page_is_short_and_shows_three_paths():
+    """Design §7.4, *Home page*: a lead of two sentences and three points before the search; three paths of the same
+    size; six recent papers with two lines of summary each, then All papers."""
+    from portal import chrome
+    home = (Path(site.__file__).parent / "static" / "pages" / "home.html").read_text()
+    lead = home.split('<p class="lead">')[1].split("</p>")[0]
+    assert lead.count(". ") + 1 == 2 and len(lead.split()) < 45
+    assert home.index('class="features home-points"') < home.index("{search}")
+    paths = re.findall(r'<a href="(/[a-z]+)"><svg', home.split('class="publish-paths three"')[1])
+    assert paths == ["/lab", "/convert", "/agents"] and "Convert your paper" in home
+    assert chrome.RECENT == 6
+    css = (Path(site.__file__).parent / "static" / "site.css").read_text()
+    assert ".recent .card-summary { -webkit-line-clamp: 2;" in css
+    docs = [example() for _ in range(chrome.RECENT + 1)]
+    for n, d in enumerate(docs):
+        d["paper"]["id"] = f"entrylib:2026.{n + 1:06d}"
+    page = site.home(docs)
+    assert page.count('<article class="card') == chrome.RECENT and 'href="/all">All papers \u2192</a>' in page
+
+
+def test_only_the_address_table_keeps_its_first_column_on_one_line():
+    """A rule for the AI connector's formats table squeezed the Lab's commands off the page: it is scoped to it."""
+    css = (Path(site.__file__).parent / "static" / "site.css").read_text()
+    assert ".table-wrap td:first-child code" not in css and ".addresses td:first-child code" in css
+    assert '<table class="addresses">' in site.fixed_page("agents", BASE)
+    assert '<table class="addresses">' not in site.fixed_page("lab", BASE)

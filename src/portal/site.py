@@ -61,33 +61,30 @@ PAGES = {
             "claimset-lab keeps the record of research while an agent does it, so that anyone can check it."),
     "about": ("about.html", "About EntryLib", "about",
               "What EntryLib is, what a paper on it is, who answers for it, and who runs the site."),
-    "agents": ("agents.html", "For agents", "agents",
-               "The MCP server, the API, the formats and the limits for programs and AI agents."),
+    "agents": ("agents.html", "AI connector", "agents",
+               "Connect EntryLib to your AI assistant: Claude, ChatGPT, Gemini, Grok and more; the API and formats."),
     "privacy": ("privacy.html", "Privacy", None, "What EntryLib records about people, and why."),
     "convert": ("convert.html", "Turn your paper into a claimset", "convert",
                 "How an author turns their own paper into a claimset with their AI agent, and why."),
     "how-to-judge": ("how-to-judge.html", "How to judge a paper", "about",
                      "What to look at before relying on a claim on EntryLib, and what its scores do not say."),
-    "before-you-submit": ("before-you-submit.html", "Before you publish", "before",
-                          "What a guarantor checks before submitting a claimset to EntryLib, and what follows."),
 }
 
-#: How a claimset's page works, shown in the pop-up of its first line and on About (design §7.4): written once.
-HOW_TO_READ = """<ol>
-<li><strong>Summary</strong>, when the authors wrote one, gives the paper in a few sentences of plain language.</li>
-<li>A paper opens as a <strong>paper</strong>: its claims in reading order, each with its proof or its evidence
-under it. The claims the authors chose as the paper's main ones are marked <strong>key claim</strong>.
-<strong>Record</strong>, at the top, lists everything the paper holds (definitions, claims,
-evidence, files), for checking it; its <strong>Highlights</strong> lists the key claims together.</li>
-<li>Each claim has a <strong>Support</strong> score, from 0 to 100: how well the paper's own record backs it. It checks
-the record, not the science. Click the score to see what lowered it.</li>
-<li>Click a claim's code, such as C3, or any other code (E for evidence, A for an assumption, D for a definition) to
-see it without leaving your place. Underlined terms show their definitions.</li>
-<li>The other sections start folded: open them from the contents or by their titles.</li>
-<li>At the top, the <strong>responsible researcher</strong> is the person who answers for the paper; tools such as AI
-agents that helped write it are listed after "Written with".</li>
-<li>To ask questions about the paper, use <strong>Ask your AI</strong>: it copies a message for your assistant.</li>
-</ol>"""
+#: How a claimset's page works, in six steps (design §7.4, *How to read a paper page*): written once, and shown as the
+#: same numbered trail in the pop-up of a paper's first line and on About.
+READING_STEPS = (
+    ("Summary", "the paper in a few plain sentences"),
+    ("Claims", "one finding each, its evidence under it; key claims marked"),
+    ("Support", "0 to 100: how well the record backs a claim. Click it"),
+    ("Codes", "click C3, E2, D4 or an underlined term to see it in place"),
+    ("Record", "everything the paper holds, for checking it"),
+    ("Ask your AI", "copies a message for your assistant"),
+)
+HOW_TO_READ = ('<ol class="timeline numbered">'
+               + "".join(f'<li class="step"><span class="dot">{n}</span><strong>{t}</strong>{d}</li>'
+                         for n, (t, d) in enumerate(READING_STEPS, 1))
+               + '</ol><p class="band-note">At the top, the <strong>responsible researcher</strong> answers for the '
+               'paper; AI agents that helped write it are listed after "Written with".</p>')
 
 #: How each origin reads, in words (cards, About).
 ORIGIN_WORDS = {"lab": "Made with the lab", "lab · record withheld": "Made with the lab, record withheld",
@@ -1012,12 +1009,11 @@ def for_ai(doc, base_url, current=True, cid=None):
     same text for people and programs."""
     key, n = ids.url_key(doc["paper"]["id"]), doc["paper"].get("version")
     if cid:
-        url, what = f"{base_url}/p/{key}/{cid}.txt", "this claim as plain text"
+        url = f"{base_url}/p/{key}/{cid}.txt"
     else:
         # its web page: whoever read this page can open it, and its IDs link to the claims' files
         url = f"{base_url}/p/{key}/overview.read" if current else f"{base_url}/p/{key}/v{n}/overview.read"
-        what = "read the overview"
-    return f'<p class="for-ai">AI assistants: {what}: <a href="{esc(url)}">{esc(url)}</a></p>'
+    return chrome.for_ai(url)
 
 
 def not_claimed(doc):
@@ -1687,7 +1683,9 @@ def home(docs, base_url=None, corrected=None):
             f'<p><a href="/all">All papers</a> · <a href="/feed.xml">RSS</a></p></div>'
             f'<p class="small opened">EntryLib opened on 9 November 2026, so there are few papers yet: '
             f'<a href="/about#governance">how it is run</a>.</p>'
-            f'<div class="cards">{cards}</div></section></div>')
+            f'<div class="cards">{cards}</div>'
+            + ('<p class="more-papers"><a class="button-quiet" href="/all">All papers \u2192</a></p>'
+               if len(docs) > RECENT else "") + '</section></div>')
     return shell(SITE, main, description="EntryLib publishes research in a form that both people and AI can read "
                  "and check: each paper broken down into its findings, each with what it rests on.",
                  head=home_meta(base_url) if base_url else "", canonical=f"{base_url}/" if base_url else None)
@@ -1730,8 +1728,54 @@ def fixed_page(name, base_url):
             .replace("{how_to_read}", HOW_TO_READ)
             .replace("{convert_request}", esc(skills.shown(base_url)))
             .replace("{plan_request}", esc(planning.short(base_url))))
-    return shell(title, f'<div class="wrap prose">{body}</div>', active=active, description=description,
-                 script="/page.js" if "data-copy" in body else None)       # its copy buttons
+    ai = chrome.for_ai(f"{base_url}/llms.txt")                     # a page with its own line keeps it
+    return shell(title, _text_page(body, ai), active=active, description=description, script="/page.js")
+
+
+def _slug(text):
+    return re.sub(r"[^a-z0-9]+", "-", re.sub(r"<[^>]+>", "", text).lower()).strip("-") or "section"
+
+
+def _text_page(body, ai):
+    """A fixed page laid out as a paper's page (design §7.4, *Layouts*): its title and the line for AI assistants
+    on top (`ai`, unless the page has its own), then one column of text, as wide as a paper's and from the same left
+    edge, with the contents, *On this page*, in the rail to its right, made from its sections (h2); on a phone the
+    same bar as a paper's (page.js)."""
+    head, sep, rest = body.partition("</h1>")
+    if not sep:
+        head, rest = "", body
+    else:
+        head += sep
+        own = re.match(r'\s*(<p class="for-ai">.*?</p>)', rest, flags=re.S)
+        if own:
+            head, rest = head + own.group(1), rest[own.end():]
+        else:
+            head += ai
+    used = set(re.findall(r'id="([^"]+)"', body))
+    toc = []
+
+    def name(m):
+        attrs, inner = m.group(1), m.group(2)
+        found = re.search(r'id="([^"]+)"', attrs)
+        sid = found.group(1) if found else _slug(inner)
+        if not found:
+            while sid in used:
+                sid += "-2"
+            used.add(sid)
+            attrs += f' id="{sid}"'
+        toc.append((sid, re.sub(r"<[^>]+>", "", inner)))
+        return f"<h2{attrs}>{inner}</h2>"
+
+    def fold(m):                                   # a folded section (details.more) with an id: listed, and opened by
+        toc.append((m.group(3), re.sub(r"<[^>]+>", "", m.group(4))))         # its link (page.js)
+        return m.group(0)
+    rest = re.sub(r"<h2([^>]*)>(.*?)</h2>|<details class=\"more\" id=\"([^\"]+)\"><summary>(.*?)</summary>",
+                  lambda m: name(m) if m.group(1) is not None or m.group(2) is not None else fold(m), rest, flags=re.S)
+    nav = ('<nav class="cs-toc" aria-label="Sections of this page"><p class="cs-toc-title">On this page</p><ol>'
+           + TOC_TOP + "".join(f'<li><a href="#{sid}">{esc(t)}</a></li>' for sid, t in toc) + "</ol></nav>")
+    return (f'<div class="cs-page entry page-text" data-view="paper">'
+            f'<div class="cs-header entry-header page-head">{head}</div><div class="entry-rail">{nav}</div>'
+            f'<article class="cs-body prose" data-open>{rest}</article></div>')
 
 
 # --- search -----------------------------------------------------------------------------------------------------------
@@ -2143,12 +2187,15 @@ def message_page(title, text, link=None):
 
 def submit_page(body):
     """The upload page: its form and script (static/submit.html) in the site's page."""
+    body = (body.replace("{new_per_week}", str(limits.NEW_PER_WEEK))
+            .replace("{versions_per_week}", limits.plural(limits.VERSIONS_PER_WEEK, "new version")))
     waiting = ('<p class="small">Waiting for your confirmation as the responsible researcher? '
                '<a href="/submissions">See your submissions</a>: sign in with ORCID to confirm or cancel them, '
                'without the consent link.</p>')
     intro_end = body.find("</p>") + len("</p>")                     # the guarantor's note after the introduction
     body = body[:intro_end] + waiting + body[intro_end:] if intro_end > 3 else waiting + body
-    return shell("Publish a paper", f'<div class="wrap prose">{body}</div>', active="submit",
+    ai = chrome.for_ai(f"{chrome.base_url()}/skills/claimset-submit.md")
+    return shell("Publish a paper", f'<div class="wrap prose">{body}</div>', active="submit", ai=ai,
                  description="Publish a paper on EntryLib: upload the package or claimset file your AI agent made; "
                  "its responsible researcher confirms with ORCID.")
 
@@ -2260,8 +2307,8 @@ def write_listings(published_dir, base_url, docs, corrected=None):
 
 
 #: The site's own pages that search engines should know, besides the claimsets.
-SITEMAP_PAGES = ["/", "/read", "/all", "/lab", "/agents", "/about", "/how-to-judge", "/before-you-submit", "/convert",
-                 "/spec/"]
+SITEMAP_PAGES = ["/", "/read", "/all", "/lab", "/agents", "/about", "/how-to-judge", "/convert",
+                 "/convert.txt", "/study-planning.txt", "/spec/"]  # .txt: Gemini opens only what Google indexed
 
 
 def sitemap(docs, base_url):

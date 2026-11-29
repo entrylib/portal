@@ -38,7 +38,8 @@ code { font: inherit; font-size: 0.94em; background: var(--panel); padding: 0 4p
   overflow-wrap: anywhere; }
 h1, h2, h3 { line-height: 1.2; font-weight: 600; }
 main { min-height: 60vh; }
-.wrap { max-width: 76rem; margin: 0 auto; padding: 0 16px; }
+:root { --site-width: 76rem; --text-width: 50rem; --rail-width: 270px; }   /* design §7.4, *Layouts* */
+.wrap { max-width: var(--site-width); margin: 0 auto; padding: 0 16px; }
 .muted, .small { color: var(--muted); }
 .small { font-size: 15px; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -213,11 +214,11 @@ details.notice[open] summary { margin-bottom: 4px; }
 .entry-rail > .toc-bar { grid-area: bar; }
 @media (max-width: 860px) { .entry-rail > .panel .panel-row { flex: 1 1 180px; } }      /* as the record's panel */
 @media (min-width: 861px) {
-  .entry[data-view="paper"] { grid-template-columns: minmax(0, 50rem) 270px; grid-template-rows: auto 1fr;
+  .entry[data-view="paper"] { grid-template-columns: minmax(0, var(--text-width)) var(--rail-width); grid-template-rows: auto 1fr;
     grid-template-areas: "head rail" "body rail"; justify-content: space-between; }
   /* The record (design §7.4, *The record*): the same rail, the panel and under it the contents, to the right of a
      body that keeps the page's width for its tables. */
-  .entry[data-rail] { grid-template-columns: minmax(0, 1fr) 270px; grid-template-rows: auto 1fr;
+  .entry[data-rail] { grid-template-columns: minmax(0, 1fr) var(--rail-width); grid-template-rows: auto 1fr;
     grid-template-areas: "head rail" "body rail"; }
   .entry-rail { display: block; grid-area: rail; align-self: stretch; min-width: 0; }
 }
@@ -341,7 +342,7 @@ dialog.peek .score-claim { border-top: 0; padding-top: 0; }
 
 /* prose pages */
 .prose { padding-top: 32px; }
-.prose > * { max-width: 50rem; }
+.prose > * { max-width: var(--text-width); }
 .prose > .grid, .prose > .table-wrap { max-width: 60rem; }
 .prose h1 { font-size: clamp(30px, 4.5vw, 42px); margin: 0 0 16px; }
 .prose h2 { font-size: 26px; margin: 40px 0 10px; border-top: 1px solid var(--rule); padding-top: 22px; }
@@ -555,6 +556,167 @@ dialog.help .popup-body { max-height: 90vh; overflow-y: auto; padding: 20px 64px
 .card-summary { display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
 .connect pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0 0 8px; font-size: 14px; }
 .copy-row { margin: 12px 0 4px; }
+details.more { border-top: 1px solid var(--rule-light); padding: 10px 0; }
+details.more > summary { cursor: pointer; font-weight: 600; font-size: 19px; }
+
+/* ---- Layouts and parts shared across the site (design §7.4, *Layouts*) -------------------------------------------
+   Widths: --site-width (the header, footer and every page's outer box, .wrap), --text-width (one column of text: a
+   paper, a fixed page, a prose page) and --rail-width (the rail beside that column: the panel and On this page).
+   Layouts: a paper's page (.entry[data-view="paper"]) and every fixed page (.page-text, the same grid: its title,
+   then one column of text with On this page in the rail); the home page and Read, the site's full width.
+   Parts, for any page: .copy-box (a line to copy, with .copy-intro, .copy-line, .copy-row, .copy-note; .quiet for a
+   secondary one), .alt-path (one line to another way), .band (a tinted section, with .band-note), .timeline (who
+   does what: li.you and li.agent, each with .dot, .role, strong and a few words; .numbered, li.step with its number
+   in .dot), .features (icon, strong and span; .two for two columns), .features-note, .feature-card (one example,
+   linked), .scale, .legend, .boxes, .id-parts, .services, .not-yet, .asks, .checklist (below), details.more (a fold; a link to its
+   id opens it). */
+.page-text .page-head h1 { font-size: clamp(30px, 4.5vw, 42px); margin: 0 0 8px; }
+.page-text .page-head .for-ai { margin: 0; }
+.page-text .page-head { margin-bottom: 20px; }
+.page-text > .cs-body.prose { padding-top: 0; }
+.page-text > .cs-body.prose > :first-child { margin-top: 0; }
+.alt-path { font-size: 16px; color: var(--muted); margin-top: -4px; }
+.copy-box { background: var(--panel); border: 1px solid var(--rule-light); border-left: 4px solid var(--accent);
+  border-radius: 6px; padding: 16px 20px; margin: 20px 0 16px; }
+.copy-box.quiet { border-left-color: var(--rule); }
+.copy-box > p { margin: 0; }
+.copy-intro { margin: 0 0 4px; }
+.copy-line { font-weight: 600; font-size: 18px; background: var(--ground); border: 1px solid var(--rule-light);
+  border-radius: 6px; padding: 12px 14px; margin: 6px 0 0; overflow-wrap: anywhere; }
+.copy-box > .copy-row { margin: 12px 0 4px; }
+.copy-note { font-size: 15px; color: var(--muted); margin: 14px 0 0; padding-top: 12px;
+  border-top: 1px solid var(--rule-light); line-height: 1.5; }
+.copy-box > .copy-note { margin-top: 14px; }
+.copy-note strong { color: var(--ink); }
+.band { background: var(--panel); border-radius: 10px; padding: 22px 22px 18px; box-sizing: border-box; margin: 28px 0; }
+.prose .band h2 { margin-top: 0; border-top: 0; padding-top: 0; }
+.band-note { font-size: 15px; color: var(--muted); margin: 10px 0 0; }
+.timeline { display: flex; margin: 20px 0 10px; padding: 0; list-style: none; }
+.timeline li { flex: 1 1 0; min-width: 0; text-align: center; position: relative; padding: 40px 4px 0; margin: 0;
+  font-size: 14px; color: var(--muted); line-height: 1.35; }
+.timeline li::before { content: ""; position: absolute; top: 15px; left: 0; right: 0; height: 2px; background: var(--rule); }
+.timeline li:first-child::before { left: 50%; }
+.timeline li:last-child::before { right: 50%; }
+.timeline .dot { position: absolute; top: 2px; left: 50%; transform: translateX(-50%); width: 30px; height: 30px;
+  border-radius: 50%; display: grid; place-items: center; box-sizing: border-box; }
+.timeline .dot svg { width: 17px; height: 17px; }
+.timeline .you .dot { background: var(--accent); color: var(--ground); }
+.timeline .agent .dot { background: var(--ground); color: var(--accent); border: 2px solid var(--accent); }
+.timeline .role { display: block; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.timeline .you .role { color: var(--accent); }
+.timeline strong { display: block; color: var(--ink); font-size: 15px; margin: 2px 0; }
+.features { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px 28px; margin: 16px 0 10px; }
+.features.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.features svg { width: 26px; height: 26px; color: var(--accent); display: block; margin-bottom: 6px; }
+.features strong { display: block; font-size: 17px; margin-bottom: 2px; }
+.features span { font-size: 15px; color: var(--muted); line-height: 1.45; }
+.features-note { font-size: 15px; color: var(--muted); }
+.feature-card { border: 1px solid var(--rule); border-radius: 10px; padding: 18px 20px; margin: 14px 0; }
+.feature-card .origin { color: var(--ok); }
+.feature-card h3 { margin: 8px 0 6px; font-size: 20px; line-height: 1.3; }
+.feature-card h3 a { color: var(--ink); text-decoration: none; }
+.feature-card h3 a:hover { text-decoration: underline; }
+.feature-card .meta { font-size: 15px; color: var(--muted); margin: 0 0 10px; }
+.feature-card .links { margin: 0; font-size: 15px; }
+@media (max-width: 760px) {
+  .features, .features.two { grid-template-columns: 1fr; gap: 14px; }
+  .band { padding: 18px 14px 14px; }
+  .boxes, .services, .checklist { grid-template-columns: 1fr; }
+  .legend { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .id-parts { font-size: 15px; }
+}
+/* A timeline of six steps turns into two rows of three, as a snake (left to right, down on the right, then right to
+   left), when the room it has is narrow: a band on a phone, or a pop-up (design §7.4, *Layouts*). */
+.band, dialog.help .popup-body { container-type: inline-size; }
+@container (max-width: 700px) {
+  .timeline { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 22px; }
+  .timeline li:nth-child(3)::before, .timeline li:nth-child(4)::before { left: 0; right: 10px; }
+  .timeline li:nth-child(3)::after { content: ""; position: absolute; top: 15px; right: 0; width: 10px;
+    height: calc(100% + 20px); border: 2px solid var(--rule); border-left: 0; border-radius: 0 12px 12px 0; }
+  .timeline li:nth-child(4) { grid-row: 2; grid-column: 3; }
+  .timeline li:nth-child(5) { grid-row: 2; grid-column: 2; }
+  .timeline li:nth-child(6) { grid-row: 2; grid-column: 1; }
+  .timeline li:nth-child(6)::before { left: 50%; right: 0; }
+}
+.timeline.numbered .dot { background: var(--accent); color: var(--ground); font-weight: 700; font-size: 15px; }
+.popup.help .popup-body ol.timeline { padding-left: 0; }
+.popup.help .popup-body .timeline li { margin: 0; }
+/* .services: a grid of closed cards of the same size (details.service: a name and a few words); one opens in place,
+   in its column, to its steps, and only what is below it moves down (ol, pre.cmd with its copy button, p.guide); .not-yet: what cannot be done yet, and what instead;
+   .asks: example requests, as chat bubbles. */
+.services { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 10px;
+  margin: 12px 0; }
+.service { border: 1px solid var(--rule-light); border-radius: 8px; background: var(--ground); min-width: 0; }
+.service[open] { border-color: var(--rule); }
+.service > summary { cursor: pointer; padding: 12px 14px; list-style: none; display: flex; flex-direction: column;
+  gap: 2px; }
+.service > summary::-webkit-details-marker { display: none; }
+.service > summary strong { font-size: 17px; }
+.service > summary strong::after { content: " \203A"; color: var(--muted); }
+.service[open] > summary strong::after { content: " \2304"; }
+.service > summary span { font-size: 14px; color: var(--muted); }
+.service > :not(summary) { margin-left: 14px; margin-right: 14px; }
+.service ol { padding-left: 20px; margin-top: 0; }
+.service li { margin: 4px 0; font-size: 15px; }
+.service .guide { margin-bottom: 14px; font-size: 15px; }
+.service .copy-row { margin-top: 6px; margin-bottom: 8px; }
+pre.cmd { background: var(--panel); border: 1px solid var(--rule-light); border-radius: 6px; padding: 10px 12px;
+  white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; margin-top: 4px; margin-bottom: 0; }
+.not-yet { margin: 8px 0 0; padding: 12px 14px; border: 1px dashed var(--rule); border-radius: 8px; font-size: 15px;
+  color: var(--muted); }
+.not-yet strong { color: var(--ink); }
+.asks { list-style: none; padding: 0; margin: 14px 0 18px; display: grid; gap: 8px; }
+.asks li { background: var(--ground); border: 1px solid var(--rule-light); border-radius: 18px 18px 18px 4px;
+  padding: 10px 14px; margin: 0; font-size: 16px; max-width: 36rem; }
+.addresses td:first-child code { white-space: nowrap; overflow-wrap: normal; }   /* AI connector: one address a line */
+/* The home page (design §7.4, *Home page*): three points under the lead, three paths with icons, and the recent
+   papers with two lines of summary each. */
+.home-points { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 6px 0 18px; }
+.home-points > div { display: flex; align-items: center; gap: 8px; }
+.home-points svg { margin: 0; width: 22px; height: 22px; }
+.home-points strong { font-size: 15px; margin: 0; }
+.publish-paths.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.publish-paths.three a { display: grid; grid-template-columns: 26px minmax(0, 1fr); column-gap: 10px; }
+.publish-paths.three svg { width: 24px; height: 24px; color: var(--accent); grid-row: span 2; margin-top: 2px; }
+.recent .card-summary { -webkit-line-clamp: 2; line-clamp: 2; }
+.more-papers { margin: 18px 0 8px; }
+@media (max-width: 760px) { .home-points, .publish-paths.three { grid-template-columns: minmax(0, 1fr); } }
+/* .checklist: what a person checks, each an icon, a title and a line, in two columns. */
+.checklist { list-style: none; padding: 0; margin: 14px 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px; }
+.checklist li { margin: 0; display: flex; gap: 12px; align-items: flex-start; border: 1px solid var(--rule-light);
+  border-radius: 8px; padding: 12px 14px; }
+.checklist svg { flex: none; width: 24px; height: 24px; color: var(--accent); margin-top: 2px; }
+.checklist strong { display: block; font-size: 16px; }
+.checklist span { font-size: 14px; color: var(--muted); line-height: 1.4; }
+/* .scale: bands of a score, one coloured segment each, as wide as its range; .legend: dots, each a word and a few
+   more; .boxes: small boxes in two columns (not .cards, the lists of papers), each a label chip and a line; .id-parts: an identifier taken apart, each
+   part coloured and named under it. */
+.scale { display: grid; grid-template-columns: 60fr 20fr 21fr; margin: 14px 0 6px; border-radius: 6px; overflow: hidden;
+  font-size: 14px; }
+.scale > div { padding: 8px 10px; color: #fff; font-weight: 600; }
+.scale .weak { background: var(--cs-red); }
+.scale .part { background: var(--cs-amber); }
+.scale .well { background: var(--cs-green); }
+.scale span { display: block; font-weight: 400; }
+.legend { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin: 14px 0; padding: 0;
+  list-style: none; }
+.legend li { margin: 0; font-size: 14px; color: var(--muted); line-height: 1.4; }
+.legend strong { display: block; color: var(--ink); font-size: 15px; }
+.legend strong::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 50%;
+  background: var(--cs-green); margin-right: 6px; }
+.boxes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 14px 0; }
+.boxes > div { border: 1px solid var(--rule-light); border-radius: 8px; padding: 12px 14px; font-size: 15px;
+  color: var(--muted); line-height: 1.45; }
+.boxes .origin { margin-bottom: 6px; }
+.id-parts { display: flex; flex-wrap: wrap; margin: 16px 0 8px; font-family: ui-monospace, monospace; font-size: 19px; }
+.id-parts > span { display: flex; flex-direction: column; align-items: center; padding: 6px 2px 0; }
+.id-parts code { background: none; padding: 0 1px; font-size: inherit; }
+.id-parts .p code { color: var(--accent); }
+.id-parts .v code { color: var(--ok); }
+.id-parts .c code { color: var(--warn); }
+.id-parts small { font-family: var(--cs-font); font-size: 13px; color: var(--muted); margin-top: 4px;
+  border-top: 2px solid currentColor; padding-top: 2px; width: 100%; text-align: center; }
 /* The consent pages (pages.py): the claimset to confirm in a box, its reading view folded inside. */
 .consent .box { border: 1px solid var(--rule); border-radius: 6px; padding: 4px 20px; margin: 20px 0; }
 .consent .box pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--panel); padding: 12px;
@@ -648,6 +810,11 @@ form.inline { display: inline; margin-left: 8px; }
 .pv-assumes .pv-label { margin-right: 6px; }
 .pv-claim > h3 + .pv-defs, .pv-claim > h3 + .pv-assumes { margin-top: 10px; }
 .pv-claim-link { color: inherit; text-decoration: none; border-bottom: 1px solid var(--rule); }
+/* A claim's heading in the colour of its Support band, link included (design §7.4, *A leaner paper page*) */
+.pv-head-text.band-high { color: var(--high); }
+.pv-head-text.band-medium { color: var(--medium); }
+.pv-head-text.band-low { color: var(--low); }
+.pv-claim h3 a.pv-claim-link, .pv-claim h3 a.pv-claim-link:hover { color: inherit; }
 .pv-claim-link:hover { color: var(--accent); border-bottom-color: currentColor; }
 .pv-name { font-style: italic; }
 .pv-how { margin-left: auto; font-size: 13px; letter-spacing: .04em; color: var(--muted); border: 1px solid var(--rule); border-radius: 3px; padding: 0 7px; white-space: nowrap; }
