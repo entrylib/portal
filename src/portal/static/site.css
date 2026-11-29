@@ -648,13 +648,18 @@ details.more > summary { cursor: pointer; font-weight: 600; font-size: 19px; }
   margin: 12px 0; }
 .service { border: 1px solid var(--rule-light); border-radius: 8px; background: var(--ground); min-width: 0; }
 .service[open] { border-color: var(--rule); }
-.service > summary { cursor: pointer; padding: 12px 14px; list-style: none; display: flex; flex-direction: column;
-  gap: 2px; }
+.service > summary { cursor: pointer; padding: 12px 14px; list-style: none; display: flex; align-items: center;
+  gap: 12px; }
+.svc-logo { width: 26px; height: 26px; flex: none; }          /* each brand's own logo, as its owner provides it */
+.logo-dark { display: none; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .logo-light { display: none; }
+  :root:not([data-theme="light"]) .logo-dark { display: inline; }
+}
 .service > summary::-webkit-details-marker { display: none; }
 .service > summary strong { font-size: 17px; }
 .service > summary strong::after { content: " \203A"; color: var(--muted); }
 .service[open] > summary strong::after { content: " \2304"; }
-.service > summary span { font-size: 14px; color: var(--muted); }
 .service > :not(summary) { margin-left: 14px; margin-right: 14px; }
 .service ol { padding-left: 20px; margin-top: 0; }
 .service li { margin: 4px 0; font-size: 15px; }
