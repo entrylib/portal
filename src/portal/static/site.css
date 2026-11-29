@@ -568,7 +568,7 @@ details.more > summary { cursor: pointer; font-weight: 600; font-size: 19px; }
    secondary one), .alt-path (one line to another way), .band (a tinted section, with .band-note), .timeline (who
    does what: li.you and li.agent, each with .dot, .role, strong and a few words; .numbered, li.step with its number
    in .dot), .features (icon, strong and span; .two for two columns), .features-note, .feature-card (one example,
-   linked), .scale, .legend, .cards, .id-parts, .services, .not-yet, .asks (below), details.more (a fold; a link to its
+   linked), .scale, .legend, .cards, .id-parts, .services, .not-yet, .asks, .checklist (below), details.more (a fold; a link to its
    id opens it). */
 .page-text .page-head h1 { font-size: clamp(30px, 4.5vw, 42px); margin: 0 0 8px; }
 .page-text .page-head .for-ai { margin: 0; }
@@ -621,7 +621,7 @@ details.more > summary { cursor: pointer; font-weight: 600; font-size: 19px; }
 @media (max-width: 760px) {
   .features, .features.two { grid-template-columns: 1fr; gap: 14px; }
   .band { padding: 18px 14px 14px; }
-  .cards, .services { grid-template-columns: 1fr; }
+  .cards, .services, .checklist { grid-template-columns: 1fr; }
   .legend { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .id-parts { font-size: 15px; }
 }
@@ -669,6 +669,14 @@ pre.cmd { background: var(--panel); border: 1px solid var(--rule-light); border-
 .asks li { background: var(--ground); border: 1px solid var(--rule-light); border-radius: 18px 18px 18px 4px;
   padding: 10px 14px; margin: 0; font-size: 16px; max-width: 36rem; }
 .table-wrap td:first-child code { white-space: nowrap; overflow-wrap: normal; }
+/* .checklist: what a person checks, each an icon, a title and a line, in two columns. */
+.checklist { list-style: none; padding: 0; margin: 14px 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px; }
+.checklist li { margin: 0; display: flex; gap: 12px; align-items: flex-start; border: 1px solid var(--rule-light);
+  border-radius: 8px; padding: 12px 14px; }
+.checklist svg { flex: none; width: 24px; height: 24px; color: var(--accent); margin-top: 2px; }
+.checklist strong { display: block; font-size: 16px; }
+.checklist span { font-size: 14px; color: var(--muted); line-height: 1.4; }
 /* .scale: bands of a score, one coloured segment each, as wide as its range; .legend: dots, each a word and a few
    more; .cards: small boxes in two columns, each a label chip and a line; .id-parts: an identifier taken apart, each
    part coloured and named under it. */

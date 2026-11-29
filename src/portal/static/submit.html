@@ -2,11 +2,24 @@
 <p class="lead">Your AI agent writes the paper as a <em>claimset</em>, the open format of every paper here. It is
 published once its responsible researcher (the format's <em>guarantor</em>) confirms it: after you submit, you get a
 consent link for them; they sign in with ORCID and confirm within 48 hours. Without the link, they confirm at
-<a href="/submissions">Your submissions</a>. First time? Read <a href="/before-you-submit">Before you publish</a>. To
+<a href="/submissions">Your submissions</a>. To
 publish a paper you have already written, see <a href="/convert">Convert your paper</a>.</p>
 <p>EntryLib is a library of papers written with AI agents. The <a href="/spec/claimset">format</a> is open, so you can
 write a claimset without one, but we do not recommend it: a paper is a long file of claims, evidence and definitions
 that refer to each other, which an agent writes and checks far more reliably than a person does by hand.</p>
+<h2 id="checklist">Before you confirm</h2>
+<p>Your agent checks the file, and EntryLib scores it. Only the responsible researcher can check these four.</p>
+<ul class="checklist">
+<li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg><span><strong>It is yours</strong>Your own research, with you as its responsible researcher.</span></li>
+<li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg><span><strong>Its material is open and safe</strong>Links to data and code work and are public, or the paper says why not. Nothing personal or confidential.</span></li>
+<li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg><span><strong>The licence is the one you chose</strong>It applies to every version, for good.</span></li>
+<li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><span><strong>You have read it as it will appear</strong>The preview on the confirm page, from start to finish.</span></li>
+</ul>
+<p class="features-note">Once published, a version never changes: a correction is a new version
+(<a href="/removal#correcting">correcting</a>). Each responsible researcher can publish up to {new_per_week} new
+papers and {versions_per_week} of a paper in any seven days. <a href="/removal#retraction">Retraction</a> and
+<a href="/removal#removal">removal</a> follow a published policy.</p>
+
 <h2>From your agent</h2>
 <p><code>pip install claimset</code>, then <code>claimset submit paper.zip</code> (a package made by
 <code>claimset package</code>), or the <code>submit</code> tool of the MCP server at <code>entrylib.org/mcp</code>. See

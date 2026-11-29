@@ -68,8 +68,6 @@ PAGES = {
                 "How an author turns their own paper into a claimset with their AI agent, and why."),
     "how-to-judge": ("how-to-judge.html", "How to judge a paper", "about",
                      "What to look at before relying on a claim on EntryLib, and what its scores do not say."),
-    "before-you-submit": ("before-you-submit.html", "Before you publish", "before",
-                          "What a guarantor checks before submitting a claimset to EntryLib, and what follows."),
 }
 
 #: How a claimset's page works, in six steps (design §7.4, *How to read a paper page*): written once, and shown as the
@@ -2187,6 +2185,8 @@ def message_page(title, text, link=None):
 
 def submit_page(body):
     """The upload page: its form and script (static/submit.html) in the site's page."""
+    body = (body.replace("{new_per_week}", str(limits.NEW_PER_WEEK))
+            .replace("{versions_per_week}", limits.plural(limits.VERSIONS_PER_WEEK, "new version")))
     waiting = ('<p class="small">Waiting for your confirmation as the responsible researcher? '
                '<a href="/submissions">See your submissions</a>: sign in with ORCID to confirm or cancel them, '
                'without the consent link.</p>')
@@ -2305,7 +2305,7 @@ def write_listings(published_dir, base_url, docs, corrected=None):
 
 
 #: The site's own pages that search engines should know, besides the claimsets.
-SITEMAP_PAGES = ["/", "/read", "/all", "/lab", "/agents", "/about", "/how-to-judge", "/before-you-submit", "/convert",
+SITEMAP_PAGES = ["/", "/read", "/all", "/lab", "/agents", "/about", "/how-to-judge", "/convert",
                  "/convert.txt", "/study-planning.txt", "/spec/"]  # .txt: Gemini opens only what Google indexed
 
 

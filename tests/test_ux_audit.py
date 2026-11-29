@@ -168,12 +168,29 @@ def test_about_names_the_guarantor_and_who_runs_it():
 
 def test_the_two_new_pages():
     caddy = (Path(__file__).parent.parent / "deploy" / "Caddyfile").read_text()
-    for name in ("how-to-judge", "before-you-submit"):
-        page = site.fixed_page(name, BASE)
-        assert "{" not in page.split("<main")[1].split("</main>")[0].replace("{ ", "")  # every placeholder filled
-        assert f"/{name}" in site.SITEMAP_PAGES and f" /{name} " in caddy
-    assert "nothing on EntryLib is peer review" in site.fixed_page("how-to-judge", BASE)
-    assert "within 48 hours" in site.fixed_page("before-you-submit", BASE)
+    page = site.fixed_page("how-to-judge", BASE)
+    assert "{" not in page.split("<main")[1].split("</main>")[0].replace("{ ", "")  # every placeholder filled
+    assert "/how-to-judge" in site.SITEMAP_PAGES and " /how-to-judge " in caddy
+    assert "nothing on EntryLib is peer review" in page
+    assert "/before-you-submit" not in site.SITEMAP_PAGES and " /before-you-submit " not in caddy   # now a redirect
+
+
+def test_before_you_confirm_is_a_checklist_on_publish_a_paper(app_client):
+    """Design §7.4, *Before you confirm*: four points only the responsible researcher can check, on Publish a paper;
+    the confirm page says them in its one sentence, with the paper's own licence; the old page redirects."""
+    page = site.submit_page((Path(site.__file__).parent / "static" / "submit.html").read_text())
+    assert 'id="checklist"' in page and page.count("<li><svg") == 4
+    for point in ("It is yours", "Its material is open and safe", "The licence is the one you chose",
+                  "You have read it as it will appear"):
+        assert f"<strong>{point}</strong>" in page
+    assert "{new_per_week}" not in page and "{versions_per_week}" not in page
+    for anchor in ("correcting", "retraction", "removal"):
+        assert f'href="/removal#{anchor}"' in page
+    r = app_client.get("/before-you-submit", follow_redirects=False)
+    assert r.status_code == 301 and r.headers["location"] == "/submit#checklist"
+    policy = (Path(site.__file__).parent / "static" / "pages" / "removal.html").read_text()
+    for anchor in ("correcting", "retraction", "removal"):
+        assert f'<h2 id="{anchor}">' in policy
 
 
 # Summaries and the convert page
@@ -234,7 +251,6 @@ def test_about_has_a_glossary_preservation_and_the_early_stage():
     assert "Only the address entrylib.org would stop" in about
     assert '<details class="more" id="glossary">' in about and 'href="#glossary"' in about  # folded, in the contents
     assert 'href="/about#glossary"' in site.INTRO_STRIP
-    assert "examples/submission-native.json" in site.fixed_page("before-you-submit", BASE)
 
 
 def test_summary_and_highlights_stay_open():

@@ -12,10 +12,11 @@ def test_four_links_and_the_publish_menu():
     assert re.findall(r'<a href="(/[a-z]+)"(?: aria-current="page")?>', nav) == ["/read", "/lab", "/agents", "/about"]
     assert '<details class="publish-menu"><summary class="button">Publish<svg' in nav
     for href, label in (("/submit", "Publish a paper"), ("/convert", "Convert your paper"),
-                        ("/before-you-submit", "Before you publish"), ("/submissions", "Your submissions")):
+                        ("/submissions", "Your submissions")):
         assert f'<a class="publish-item" href="{href}"><strong>{label}</strong>' in nav
         assert page.count(f'href="{href}"') >= 2                          # also in the phone menu
     assert '<p class="menu-group">Publish</p><a class="button" href="/submit">Publish a paper</a>' in page
+    assert "/before-you-submit" not in page                                 # its checklist is on Publish a paper
     assert "Submit a claimset" not in page
 
 

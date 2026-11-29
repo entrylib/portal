@@ -523,6 +523,11 @@ def create_app(settings=None, pool=None, run_expiry=True, orcid=None, publisher=
             return Response(status_code=404)
         return RedirectResponse(f"{settings.base_url}{row[0]}", status_code=301)
 
+    @app.get("/before-you-submit", include_in_schema=False)
+    def before_you_submit():
+        """The old page Before you publish: its checklist is on Publish a paper (design §7.4, *Before you confirm*)."""
+        return RedirectResponse("/submit#checklist", status_code=301)
+
     @app.get("/confirm", include_in_schema=False)
     def confirm_page():
         """The old address of the guarantor's listing: it is now Your submissions, one page for confirming,
