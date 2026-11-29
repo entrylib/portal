@@ -489,3 +489,23 @@ def test_the_ai_connector_page_gives_each_service_its_steps():
     assert "{base}" not in page and f"claude mcp add --transport http entrylib {BASE}/mcp" in page
     assert "Not yet: DeepSeek, Qwen." in page and 'id="formats"' in page
     assert ">AI connector</a>" in page and ">For agents</a>" not in page      # in the menu too
+
+
+def test_the_home_page_is_short_and_shows_three_paths():
+    """Design §7.4, *Home page*: a lead of two sentences and three points before the search; three paths of the same
+    size; six recent papers with two lines of summary each, then All papers."""
+    from portal import chrome
+    home = (Path(site.__file__).parent / "static" / "pages" / "home.html").read_text()
+    lead = home.split('<p class="lead">')[1].split("</p>")[0]
+    assert lead.count(". ") + 1 == 2 and len(lead.split()) < 45
+    assert home.index('class="features home-points"') < home.index("{search}")
+    paths = re.findall(r'<a href="(/[a-z]+)"><svg', home.split('class="publish-paths three"')[1])
+    assert paths == ["/lab", "/convert", "/agents"] and "Convert your paper" in home
+    assert chrome.RECENT == 6
+    css = (Path(site.__file__).parent / "static" / "site.css").read_text()
+    assert ".recent .card-summary { -webkit-line-clamp: 2;" in css
+    docs = [example() for _ in range(chrome.RECENT + 1)]
+    for n, d in enumerate(docs):
+        d["paper"]["id"] = f"entrylib:2026.{n + 1:06d}"
+    page = site.home(docs)
+    assert page.count('<article class="card') == chrome.RECENT and 'href="/all">All papers \u2192</a>' in page

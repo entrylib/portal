@@ -19,7 +19,7 @@ SOURCE_CODE = "https://github.com/entrylib/portal"
 CLAIMSET_REPO = "https://github.com/entrylib/claimset"
 
 #: How many claimsets the home page lists.
-RECENT = 10
+RECENT = 6
 #: How many entries the feed carries.
 FEED_ENTRIES = 30
 

@@ -1683,7 +1683,9 @@ def home(docs, base_url=None, corrected=None):
             f'<p><a href="/all">All papers</a> · <a href="/feed.xml">RSS</a></p></div>'
             f'<p class="small opened">EntryLib opened on 9 November 2026, so there are few papers yet: '
             f'<a href="/about#governance">how it is run</a>.</p>'
-            f'<div class="cards">{cards}</div></section></div>')
+            f'<div class="cards">{cards}</div>'
+            + ('<p class="more-papers"><a class="button-quiet" href="/all">All papers \u2192</a></p>'
+               if len(docs) > RECENT else "") + '</section></div>')
     return shell(SITE, main, description="EntryLib publishes research in a form that both people and AI can read "
                  "and check: each paper broken down into its findings, each with what it rests on.",
                  head=home_meta(base_url) if base_url else "", canonical=f"{base_url}/" if base_url else None)
