@@ -42,11 +42,6 @@ address</button></p>
 <li>Name <code>EntryLib</code>, MCP server URL <code>{base}/mcp</code>. Under <b>Advanced</b>: Authentication <b>None</b>, Transport <b>Streamable HTTP</b>.</li>
 <li>Tick the acknowledgement and select <b>Add</b>.</li></ol>
 <p class="small">In an organization, an admin must allow members to add custom connectors.</p><p class="guide"><a href="https://www.perplexity.ai/help-center/en/articles/13915507-adding-custom-remote-connectors">Perplexity's own guide ↗</a></p></details>
-<details class="service"><summary><strong>Le Chat</strong><span>Mistral · the account's admin</span></summary><ol>
-<li>Open the <b>Connectors</b> page, <b>+ Add Connector</b>, then the <b>Custom MCP Connector</b> tab.</li>
-<li>Connector name <code>entrylib</code>, Server URL <code>{base}/mcp</code>.</li>
-<li>Select <b>Connect</b>.</li></ol>
-<p class="small">Only an admin can add one; on Free, Pro and Student plans that is you.</p><p class="guide"><a href="https://docs.mistral.ai/vibe/work/web/connectors/mcp-connectors">Le Chat's own guide ↗</a></p></details>
 </div>
 <div class="not-yet"><strong>Not yet: DeepSeek, Qwen.</strong> Their chat apps cannot add a server of your own. Give
 them a paper's address instead: on every paper, <b>Ask your AI</b> copies a message with it.</div>
@@ -61,6 +56,7 @@ them a paper's address instead: on every paper, <b>Ask your AI</b> copies a mess
 <li>Run <b>Chat: Open Customizations</b>, select <b>MCP Servers</b>, then <b>Add Server (+)</b>.</li>
 <li>Choose <b>HTTP (HTTP or Server-Sent Events)</b> and enter <code>{base}/mcp</code>.</li>
 <li>Select <b>Global</b>, then <b>Copilot Global</b>.</li></ol><p class="guide"><a href="https://code.visualstudio.com/docs/agent-customization/mcp-servers">VS Code's own guide ↗</a></p></details>
+<details class="service"><summary><strong>JetBrains</strong><span>AI Assistant</span></summary><ol><li><b>Settings | Tools | AI Assistant | Model Context Protocol (MCP)</b>, then <b>Add</b>.</li><li>Paste this configuration:</li></ol><pre class="cmd" id="cmd-jetbrains">{&quot;mcpServers&quot;: {&quot;entrylib&quot;: {&quot;url&quot;: &quot;{base}/mcp&quot;}}}</pre><p class="copy-row"><button type="button" class="button-quiet" data-copy="cmd-jetbrains" data-copied="Copied" hidden>Copy</button></p><p class="guide"><a href="https://www.jetbrains.com/help/ai-assistant/mcp.html">JetBrains' own guide ↗</a></p></details>
 </div>
 <p class="small">Any other tool that supports remote MCP servers: add <code>{base}/mcp</code> as a Streamable HTTP
 server with no authentication.</p>

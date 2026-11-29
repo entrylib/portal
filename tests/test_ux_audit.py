@@ -463,8 +463,8 @@ def test_the_ai_connector_page_gives_each_service_its_steps():
     page = site.fixed_page("agents", BASE)
     assert "<h1>AI connector</h1>" in page and 'data-copy="mcp-url"' in page and f"{BASE}/mcp</p>" in page
     cards = re.findall(r'<details class="service"><summary><strong>([^<]+)</strong>', page)
-    assert cards == ["Claude", "ChatGPT", "Gemini", "Grok", "Kimi", "Perplexity", "Le Chat",
-                     "Claude Code", "Codex", "Gemini CLI", "Cursor", "VS Code"]
+    assert cards == ["Claude", "ChatGPT", "Gemini", "Grok", "Kimi", "Perplexity",
+                     "Claude Code", "Codex", "Gemini CLI", "Cursor", "VS Code", "JetBrains"]
     assert '<details class="service" open>' not in page                     # all closed
     assert page.count('class="guide"><a href="https://') == len(cards)       # each links its own guide
     for cmd in re.findall(r'<pre class="cmd" id="([^"]+)">', page):
