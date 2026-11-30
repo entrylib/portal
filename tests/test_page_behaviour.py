@@ -4,7 +4,7 @@ page."""
 import re
 from pathlib import Path
 
-from portal import site
+from portal import chrome, site
 
 STATIC = Path(site.__file__).parent / "static"
 
@@ -13,7 +13,7 @@ def test_copying_works_in_every_browser():
     """A copy happens within the click, from text already on the page. A copy that first downloads its text (the
     message on /convert did, from November 2026) is refused by browsers that allow copying only during the click, and
     opened the text instead. Every copy button names an element of its page, and the page loads the script."""
-    script = (STATIC / "page.js").read_text(encoding="utf-8")
+    script = chrome._static("page.js").read_text(encoding="utf-8")
     assert "data-copy-url" not in script and "fetch(" not in script
     for name, (file, *_rest) in site.PAGES.items():
         text = (STATIC / "pages" / file).read_text(encoding="utf-8")
@@ -32,7 +32,7 @@ def test_copying_works_in_every_browser():
 def test_the_panel_scrolls_on_its_own_only_beside_the_page():
     """On a phone or tablet the panel is part of the page; a scroll box there (with overscroll-behavior: contain)
     kept a drag that started on it from scrolling the page, though it had nothing to scroll."""
-    css = (STATIC / "site.css").read_text(encoding="utf-8")
+    css = chrome._static("site.css").read_text(encoding="utf-8")
     rule = re.search(r"@media ([^{]*)\{\s*\.entry > \.panel \{ max-height:[^}]*overflow-y: auto", css)
     assert rule and "min-width: 1101px" in rule.group(1) and "min-height: 701px" in rule.group(1)
     assert "@media (max-width: 1100px)" in css and ".entry > .panel { position: static;" in css
@@ -67,7 +67,7 @@ def test_the_score_popups_copy_their_issues_for_the_agent():
     import json
 
     from portal import scores
-    script = (STATIC / "page.js").read_text(encoding="utf-8")
+    script = chrome._static("page.js").read_text(encoding="utf-8")
     assert "Copy the issues for your agent" in script and ".problems > li" in script
     assert 'annotation[encoding="application/x-tex"]' in script and "never from memory" in script
     assert "suggest how to fix it" in script and "Do not rewrite the claimset yet" in script

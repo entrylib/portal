@@ -20,45 +20,16 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+from entrylib_pages.refs import DOI, _clean, doi, own_paper  # noqa: F401 - shared with the pages
+
 from .crossref import API as CROSSREF
 from .crossref import TIMEOUT, USER_AGENT
 
-#: A DOI as Crossref and DataCite register them.
-DOI = re.compile(r"^10\.\d{4,9}/\S+$")
 DATACITE = "https://api.datacite.org/dois/"
 
 
 class Unavailable(Exception):
     """Neither Crossref nor DataCite answered: the checks that need them are skipped, and say so."""
-
-
-def _clean(value):
-    """A DOI from the forms a claimset uses: `10.x/y`, `doi:10.x/y`, `https://doi.org/10.x/y`."""
-    if not isinstance(value, str):
-        return None
-    v = value.strip()
-    v = re.sub(r"^(?:https?://(?:dx\.)?doi\.org/|doi:)", "", v, flags=re.I)
-    v = urllib.parse.unquote(v).strip().lower()
-    return v if DOI.match(v) else None
-
-
-def doi(doc):
-    """The DOI of the published paper this claimset restates, or None."""
-    paper = doc.get("paper") or {}
-    if paper.get("origin") == "converted":
-        cf = paper.get("converted_from") or {}
-        return _clean(cf.get("source_id")) if cf.get("id_type") == "doi" else None
-    pub = paper.get("published_as")
-    if isinstance(pub, dict) and pub.get("id_type") in (None, "doi"):
-        found = _clean(pub.get("id"))
-        if found:
-            return found
-    for a in doc.get("artefacts") or []:
-        if isinstance(a, dict) and a.get("kind") == "manuscript":
-            found = _clean(a.get("uri"))
-            if found:
-                return found
-    return None
 
 
 def _get(url):
@@ -173,21 +144,3 @@ def _name(c):
     return str(c.get("name") or c.get("label") or c.get("id") or "")
 
 
-def own_paper(doc):
-    """The paper its authors converted into this claimset (a native claimset with `paper.published_as`, or, before
-    that field, a `manuscript` artefact with its DOI or other address in `uri`): (address or None, description), or
-    None."""
-    pub = (doc.get("paper") or {}).get("published_as")
-    if isinstance(pub, dict) and pub.get("id"):
-        doi_ = doi({"paper": {"published_as": pub}})
-        href = f"https://doi.org/{doi_}" if doi_ else (pub["id"] if str(pub["id"]).startswith("https://") else None)
-        named = next((str(a.get("description")) for a in doc.get("artefacts") or []
-                      if isinstance(a, dict) and a.get("kind") == "manuscript" and a.get("description")), None)
-        return href, named or (f"doi:{doi_}" if doi_ else str(pub["id"]))
-    for a in doc.get("artefacts") or []:
-        if isinstance(a, dict) and a.get("kind") == "manuscript":
-            uri = a.get("uri") if isinstance(a.get("uri"), str) else ""
-            href = uri if uri.startswith(("https://", "http://")) else (
-                f"https://doi.org/{uri[4:]}" if uri.startswith("doi:") else None)
-            return href, str(a.get("description") or uri or "")
-    return None

@@ -47,8 +47,10 @@ def fingerprint():
     hash of their content, asset). When it alone changes, every page is re-wrapped, none drawn again (design §7.1)."""
     from pathlib import Path
     h = hashlib.sha256()
-    for name in CHROME_MODULES:
-        h.update(name.encode() + b"\0" + (Path(__file__).parent / name).read_bytes())
+    for name in CHROME_MODULES:                               # page_css.py is entrylib-pages' (its stylesheet)
+        here = Path(str(resources.files("entrylib_pages"))) if name == "page_css.py" else Path(__file__).parent
+        f = here / name
+        h.update(name.encode() + b"\0" + f.read_bytes())
     for name in ("site.css", "page.js", "fonts/fonts.css"):
         h.update(_static(name).read_bytes())
     return h.hexdigest()[:16]
@@ -58,7 +60,13 @@ def esc(x):
     return html.escape("" if x is None else str(x), quote=True)
 
 
+#: The site's assets the paper's pages share with `claimset preview`: they are the entrylib-pages package's.
+PAGES_ASSETS = ("site.css", "page.js")
+
+
 def _static(name):
+    if name in PAGES_ASSETS:
+        return resources.files("entrylib_pages") / "static" / name
     return resources.files("portal") / "static" / name
 
 

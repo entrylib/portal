@@ -8,7 +8,7 @@ from pathlib import Path
 
 import claimset
 
-from portal import paper, site
+from portal import chrome, page_css, paper, site
 
 BASE = "https://entrylib.test"
 NATIVE = json.loads((Path(claimset.__file__).parent / "data" / "examples" / "submission-native.json")
@@ -194,7 +194,7 @@ def test_a_table_is_open_only_when_small_and_of_the_claims_main_evidence():
     doc["claims"][3]["support"].insert(0, {"kind": "cited", "target": "Earlier work, 2020."})
     c4 = article(site.paper_page(doc, base_url=BASE, listing=[{"version": 1}]), "C4")
     assert '<details class="cs-table-fold"><summary>E4.T1 · The target by case' in c4
-    js = (Path(site.__file__).parent / "static" / "page.js").read_text(encoding="utf-8")
+    js = chrome._static("page.js").read_text(encoding="utf-8")
     assert 'el.closest("details.cs-table-fold")' in js              # opening the page at a row opens its table
     assert 'querySelectorAll("details.pv-proof, details.cs-table-fold")' in js      # and the page prints them open
 
@@ -355,8 +355,8 @@ def test_the_page_prints_whole_and_the_manuscript_is_linked():
         doc, base_url=BASE, listing=listing)
     for uri in ("files/paper.pdf", "javascript:alert(1)//x.pdf", files + "paper.docx", None, 3):
         assert site.own_document({"artefacts": [{"id": "A1", "kind": "manuscript", "uri": uri}]}) is None, uri
-    css = (Path(site.__file__).parent / "static" / "site.css").read_text(encoding="utf-8")
-    js = (Path(site.__file__).parent / "static" / "page.js").read_text(encoding="utf-8")
+    css = chrome._static("site.css").read_text(encoding="utf-8")
+    js = chrome._static("page.js").read_text(encoding="utf-8")
     assert "@media print {" in css and ".entry > .panel, .entry-rail, #score, #versions" in css
     assert ".toc-bar, .to-top, .intro-strip, .for-ai, .view-switch, .ask-ai," in css   # nor the row of buttons
     assert 'window.addEventListener("beforeprint", openAll)' in js and 'querySelectorAll("details.pv-proof")' in js
@@ -380,14 +380,14 @@ def test_one_column_of_text_and_a_rail_with_the_panel_and_the_contents():
     # the record has the same rail (design §7.4, *The record*): the panel, and under it the contents
     assert '<div class="cs-page entry" data-rail>' in record and 'data-view="paper"' not in record
     assert '<div class="entry-rail"><aside class="panel"' in record and '</aside><nav class="cs-toc"' in record
-    css = (Path(site.__file__).parent / "static" / "site.css").read_text(encoding="utf-8")
+    css = chrome._static("site.css").read_text(encoding="utf-8")
     wide = css.split(".entry-rail > .toc-bar { grid-area: bar; }")[1].split("@media (max-width: 1100px)")[0]
     assert "@media (min-width: 861px) {" in wide and 'grid-template-areas: "head rail" "body rail"' in wide
     assert "grid-template-columns: minmax(0, var(--text-width)) var(--rail-width)" in wide   # one width of text
     assert "--text-width: 50rem; --rail-width: 270px;" in css                                 # set once
     assert ".entry-rail { display: block; grid-area: rail; align-self: stretch;" in wide   # as tall as the page
     assert ".entry-rail { display: contents; }" in css                    # narrow: the one column's own items
-    js = (Path(site.__file__).parent / "static" / "page.js").read_text(encoding="utf-8")
+    js = chrome._static("page.js").read_text(encoding="utf-8")
     assert 'document.querySelector(".cs-toc")' in js and "nav.parentNode.insertBefore(bar, nav)" in js
 
 
@@ -421,9 +421,9 @@ def test_three_buttons_in_one_row_under_the_byline():
     assert ">Ask your AI about this claim</button>" in row and "pv-print" not in claim
     assert 'href="/p/2026.000099/C3.txt" download="entrylib-2026.000099-v1-C3.txt"' in row
     assert 'title="The claim with what it rests on as plain text' in row
-    js = (Path(site.__file__).parent / "static" / "page.js").read_text(encoding="utf-8")
+    js = chrome._static("page.js").read_text(encoding="utf-8")
     assert "pv-print-note" not in js and "ask-copy-note" not in js
-    css = (Path(site.__file__).parent / "static" / "site.css").read_text(encoding="utf-8")
+    css = chrome._static("site.css").read_text(encoding="utf-8")
     assert ".ask-row { display: flex; flex-wrap: wrap;" in css and ".ask-row [hidden] { display: none; }" in css
 
 
@@ -485,16 +485,16 @@ def test_the_claims_stand_under_the_papers_sections():
             and 'aria-label="Go to the section &lt;b&gt;Bold&lt;/b&gt;"' in nav)
     assert "<span>A &lt;i&gt;name&lt;/i&gt; &amp; &quot;quoted&quot;</span>" in nav and "<i>name" not in page
     # the script marks the entry of the section being read and opens no list; the styles of the entries and headings
-    js = (Path(site.__file__).parent / "static" / "page.js").read_text(encoding="utf-8")
+    js = chrome._static("page.js").read_text(encoding="utf-8")
     assert 'nav.querySelectorAll("a.pv-toc-go")' in js and 'classList.toggle("pv-toc-here", on)' in js
     assert ".open = " not in js.split("// The site's header")[0]              # the lists are the reader's to open
-    css = (Path(site.__file__).parent / "static" / "site.css").read_text(encoding="utf-8")
+    css = chrome._static("site.css").read_text(encoding="utf-8")
     assert ".pv-toc-here > details > summary { font-weight: 600;" in css
     # a section's heading: an h2 of the page's size, over the claims' h3, and not outranked by the rules of
     # claimset.css for the headings in a section, one of which drew it smaller than a claim's
     assert ".pv-section > .pv-sec { margin: 34px 0 6px; padding-top: 20px; border-top: 2px solid var(--ink); " \
            "font-size: 26px;" in css
-    record_css = (Path(site.__file__).parent / "page_css.py").read_text(encoding="utf-8")
+    record_css = page_css.CSS
     assert ".cs-section h2 { margin: 0 0 10px; font-size: 26px;" in record_css
     assert ".cs-section h3 { margin: 22px 0 8px; font-size: 19px;" in record_css and "\n.pv-sec {" not in css
     assert ".pv-claim h3 { margin: 0; font-size: 20px;" in css                     # and the one below it
@@ -641,7 +641,7 @@ def test_every_orcid_carries_the_id_icon():
                                 "positions": ["coauthor"]})
     page = site.paper_page(doc, base_url=BASE, listing=[{"version": 1}])
     assert '<a class="orcid" href="https://orcid.org/0000-0002-1825-0097">' in page
-    css = (Path(site.__file__).parent / "static" / "site.css").read_text(encoding="utf-8")
+    css = chrome._static("site.css").read_text(encoding="utf-8")
     rule = re.search(r"\n\.orcid, \.orcid-verified \{([^}]*)\}", css)
     assert rule and "url(/img/orcid.svg)" in rule.group(1)
 
@@ -674,5 +674,5 @@ def test_a_claim_in_the_contents_takes_its_heading_colour():
     assert '<a href="#C1" class="band-high" title="Support 94, well supported"><span class="pv-toc-id">C1' in nav
     assert '<a href="#C3" class="band-low" title="Support 55, weakly supported"><span class="pv-toc-id">C3' in nav
     assert '<a href="#C2"><span class="pv-toc-id">C2' in nav
-    css = (Path(site.__file__).parent / "static" / "site.css").read_text(encoding="utf-8")
+    css = chrome._static("site.css").read_text(encoding="utf-8")
     assert ".cs-toc .pv-toc a.band-low { color: var(--low); }" in css
