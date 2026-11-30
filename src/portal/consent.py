@@ -78,6 +78,16 @@ def context_for(conn, submission, orcid, submissions_dir, now=None):
     return ctx
 
 
+def pending_file(conn, submission, orcid, submissions_dir):
+    """The stored file of `submission` while it is pending and names `orcid`, not yet confirmed: what its preview's
+    figures are served from (design §4.2). None otherwise. Unlike context_for, it makes no ticket."""
+    row = conn.execute(
+        "SELECT s.file_name FROM submission_guarantors g JOIN submissions s ON s.id = g.submission_id"
+        " WHERE g.submission_id = %s AND g.orcid = %s AND g.confirmed IS NULL AND s.state = 'pending'",
+        (submission, orcid)).fetchone()
+    return str(Path(submissions_dir) / row[0]) if row and row[0] else None
+
+
 def _new_ticket(conn, submission, orcid, now):
     """A one-time ticket for the Confirm and Cancel buttons of `submission`, bound to the iD signed in."""
     ticket = secrets.token_urlsafe(24)
@@ -101,6 +111,7 @@ def _context_by_hash(conn, hash_, submissions_dir):
            "waiting_package": bool(waiting), "source": src if isinstance(src, dict) else None,
            "removals": [str(x) for x in rem] if isinstance(rem, list) else [], "sha256": sha}
     if state == "pending" and file_name:
+        ctx["file"] = str(Path(submissions_dir) / file_name)       # the stored file: its package holds the figures
         # made once per file (previews.py): the platform's verifiability takes a full validation
         ctx.update(previews.kept(submissions_dir, sha, "page",
                                  lambda: _page_parts(Path(submissions_dir) / file_name)))

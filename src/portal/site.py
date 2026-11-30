@@ -1256,18 +1256,18 @@ def paper_page(doc, *, base_url, listing, lab=None, file_url=None, ref_text=None
 
 
 def preview_page(doc, *, base_url, bar, statement, scores=None, title="Confirm a submission", view="paper",
-                 paper_href="?", record_href="?view=record"):
+                 paper_href="?", record_href="?view=record", file_url=None):
     """The consent page (design §4.2): the claimset's page as it will be published, from the same parts as a published
     one, marked as a preview. As on a published paper, it opens on the paper view (`view` "paper": the claims in
     reading order, each with its proof or evidence, §7.4) and its switch leads to the record (`view` "record": every
     object by kind, with the Score), each at its own address on the consent page (`paper_href`, `record_href`). `bar`
     is HTML: the Confirm button, or what has to come first, kept at the top while the guarantor reads; `statement` is
     HTML: what confirming means. A preview has no identifier, version, citation or files of its own yet: it shows
-    none, and links to no claim page."""
+    none, and links to no claim page. `file_url`: where its figures are shown from (previews.file_url)."""
     d = json.loads(json.dumps(doc))
     p = d.setdefault("paper", {})
     p.setdefault("id", PREVIEW_ID)                       # the renderer names claims by it; a preview links nowhere
-    parts = render(d, None, None, scores, ())
+    parts = render(d, file_url, None, scores, ())
     unclaimed, n_unclaimed = not_claimed(d)
     more = (('<li><a href="#score">Score</a></li>' if scores else "")
             + (f'<li><a href="#not-claimed">Not claimed</a> <span class="count">{n_unclaimed}</span></li>'
@@ -1289,7 +1289,7 @@ def preview_page(doc, *, base_url, bar, statement, scores=None, title="Confirm a
                 f'{header}</div><div class="entry-rail">{panel}{nav}</div>'
                 f'<article class="cs-body">{body}{score_html.section(scores)}{unclaimed}</article></div>')
     else:
-        opening, nav, body, pv = _paper_body(d, parts, record_href, more, scores=scores)
+        opening, nav, body, pv = _paper_body(d, parts, record_href, more, scores=scores, file_url=file_url)
         main = (f'{bar_html}<div class="cs-page entry preview" data-view="paper"><div class="cs-header entry-header">'
                 f'{header}<div class="pv-opening">{opening}</div></div>'
                 f'<div class="entry-rail">{panel}{nav}</div>'
@@ -2221,6 +2221,11 @@ def image_type(path):
             head = fh.read(512)
     except OSError:
         return None
+    return image_kind(head)
+
+
+def image_kind(head):
+    """The extension of an image by its first bytes (PNG, JPEG, GIF, WebP, SVG), or None."""
     for magic, ext in IMAGE_MAGIC:
         if head.startswith(magic):
             return ext
