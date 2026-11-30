@@ -20,6 +20,8 @@ import inspect
 import re
 import sys
 
+from entrylib_pages.scoring import CHECK, LABELS, NAME, label  # noqa: F401 - shared with the pages
+
 
 def rubric_error(what, detail):
     """Report a failure of the rubric, named as such: the scores are left out ("–") and the rest of the portal goes on
@@ -45,10 +47,6 @@ if rubric is not None and not all(hasattr(rubric, n) for n in NEEDED):
 
 NOTE = ("Scores are computed by rules from the claimset file (EntryLib rubric {v}): they check the record, not the "
         "science, and may change as the rubric and reviews develop.")
-LABELS = {"no_prior_found": "new", "extension": "extends earlier work", "replication": "replicates earlier work",
-          "refutation": "refutes earlier work", "synthesis": "summarises earlier work"}   # claimset v0.43
-CHECK = {"none": "no close match on EntryLib", "acknowledged": "close matches on EntryLib, acknowledged",
-         "unacknowledged": "in question: close match on EntryLib not acknowledged"}
 
 
 def version():
@@ -179,20 +177,6 @@ def paper_basis(paper):
         return (f"the mean of its {n} principal claim{'s' if n != 1 else ''}; the lowest is {paper['lowest']} at "
                 f"{paper['lowest_score']}")
     return f"the score of its lowest principal claim, {paper['lowest']}"
-
-
-def label(n):
-    """A claim's novelty in words: 'new, by the authors', and '· in question: …' when a close match on EntryLib is not
-    acknowledged."""
-    if not n or not n.get("label"):
-        return ""
-    words = f"{LABELS.get(n['label'], n['label'].replace('_', ' '))}, by the authors"
-    # Only a close match the authors do not acknowledge says something while the library is small (UX audit).
-    return words + (f" · {CHECK[n['check']]}" if n.get("checked") and n.get("check") == "unacknowledged" else "")
-
-
-#: The score's name, in the rubric and on the site (design §7.6); score_html shows it, and the texts for models use it.
-NAME = "Support"
 
 
 def report(scores, top=0):

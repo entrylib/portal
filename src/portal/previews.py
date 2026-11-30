@@ -14,6 +14,8 @@ import datetime as dt
 import json
 import os
 import time
+import urllib.parse
+import zipfile
 from pathlib import Path
 
 from . import scores, site
@@ -82,3 +84,62 @@ def prune(submissions_dir, now=None):
                 f.unlink()
         except OSError:
             pass
+
+
+def _package_data(z):
+    """The folder of a package's payload inside its zip: `data/`, under the bag's own folder when it has one."""
+    for name in z.namelist():
+        if name == "bagit.txt" or name.endswith("/bagit.txt"):
+            return name[: -len("bagit.txt")] + "data/"
+    return None
+
+
+def package_images(path):
+    """The relative paths (files/figures/a.png) of the files a pending submission's package holds whose names are an
+    image's (design §4.2: the preview shows its figures); none for a claimset sent alone. Their content is checked
+    when one is served (package_image)."""
+    try:
+        with zipfile.ZipFile(path) as z:
+            data = _package_data(z)
+            if data is None:
+                return set()
+            return {n[len(data):] for n in z.namelist() if n.startswith(data) and not n.endswith("/")
+                    and Path(n).suffix.lower() in site.IMAGE_EXTENSIONS}
+    except (OSError, zipfile.BadZipFile):
+        return set()
+
+
+def package_image(path, rel):
+    """(bytes, media type) of the image at `rel` in a pending submission's package, when its name and its content are
+    an image's; None otherwise (no such file, not an image, a path that leaves the payload)."""
+    if not isinstance(rel, str) or rel.startswith("/") or "\\" in rel or ".." in rel.split("/") or rel not in \
+            package_images(path):
+        return None
+    try:
+        with zipfile.ZipFile(path) as z:
+            content = z.read(_package_data(z) + rel)
+    except (OSError, KeyError, zipfile.BadZipFile):
+        return None
+    kind, ext = site.image_kind(content[:512]), Path(rel).suffix.lower()[1:]
+    if kind is None or kind != {"jpeg": "jpg"}.get(ext, ext):            # its name and its content agree
+        return None
+    return content, MEDIA_TYPES[kind]
+
+
+MEDIA_TYPES = {"png": "image/png", "jpg": "image/jpeg", "gif": "image/gif", "webp": "image/webp",
+               "svg": "image/svg+xml"}
+
+
+def file_url(ctx, files_base, published_dir, base_url):
+    """The `file_url` of a pending submission's preview (design §4.2): a figure its package holds is shown from
+    `files_base` (the consent page's files, or the session preview's); one already published on EntryLib (a figure of
+    an earlier version) from where it is published, as on a published page."""
+    held = package_images(ctx.get("file")) if ctx.get("file") else set()
+    published = site.file_url_for(published_dir, base_url)
+
+    def url(a):
+        uri = a.get("uri")
+        if isinstance(uri, str) and uri in held:
+            return files_base + urllib.parse.quote(uri)
+        return published(a)
+    return url

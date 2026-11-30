@@ -119,7 +119,7 @@ def test_the_paper_page_says_what_it_is(env):
     out, page = page_of(env)
     assert site.INTRO_STRIP in page and 'href="/about#reading"' in page
     assert 'id="reading"' in (Path(site.__file__).parent / "static" / "pages" / "about.html").read_text()
-    assert 'getElementById("intro-strip")' in (Path(site.__file__).parent / "static" / "page.js").read_text()
+    assert 'getElementById("intro-strip")' in chrome._static("page.js").read_text()
     top = page.split('<p class="entry-top">')[1].split("</p>")[0]
     assert re.fullmatch(r"Version 1 · \d{1,2} [A-Z][a-z]+ \d{4}( · .+)?", top), top          # words, not codes
     assert '<span class="badge-word"><span class="long">Support</span><span class="short">S</span></span> ' in page
@@ -148,7 +148,7 @@ def test_the_byline_tells_people_from_tools():
 def test_how_to_read_is_written_once():
     assert site.HOW_TO_READ in site.INTRO_STRIP and 'data-help="how-to-read"' in site.INTRO_STRIP
     assert site.HOW_TO_READ in site.fixed_page("about", BASE) and "{how_to_read}" not in site.fixed_page("about", BASE)
-    assert 'a[data-help]' in (Path(site.__file__).parent / "static" / "page.js").read_text()
+    assert 'a[data-help]' in chrome._static("page.js").read_text()
 
 
 def test_cards_say_how_an_entry_was_made_in_words():
@@ -254,7 +254,7 @@ def test_about_has_a_glossary_preservation_and_the_early_stage():
 
 
 def test_summary_and_highlights_stay_open():
-    js = (Path(site.__file__).parent / "static" / "page.js").read_text()
+    js = chrome._static("page.js").read_text()
     assert "summary: true, highlights: true, brief: true" in js           # brief: older claimset releases
     assert "<strong>Summary</strong>" in site.HOW_TO_READ
 
@@ -263,9 +263,9 @@ def test_how_to_read_is_one_trail_on_about_and_in_the_pop_up():
     """Design §7.4, *About and How to read a paper page*: six numbered steps, written once, the same in both places."""
     assert site.HOW_TO_READ.count('<li class="step">') == len(site.READING_STEPS) == 6
     assert site.HOW_TO_READ in site.INTRO_STRIP and site.HOW_TO_READ in site.fixed_page("about", BASE)
-    css = (Path(site.__file__).parent / "static" / "site.css").read_text()
+    css = chrome._static("site.css").read_text()
     assert "dialog.help .popup-body { container-type: inline-size; }" in css and "@container (max-width: 700px)" in css
-    js = (Path(site.__file__).parent / "static" / "page.js").read_text()
+    js = chrome._static("page.js").read_text()
     assert 'el.tagName === "DETAILS"' in js                                          # a link to a fold opens it
 
 
@@ -333,7 +333,7 @@ def test_novelty_opens_its_explanation(env):
     tpl = panel.split('<template id="novelty-help">')[1].split("</template>")[0]
     assert "It is their own account." in tpl and '<ul class="novelty-list"><li><strong>' in tpl
     assert 'href="#C' in tpl and "<h2>Novelty</h2>" in tpl
-    assert 'a.getAttribute("data-title")' in (Path(site.__file__).parent / "static" / "page.js").read_text()
+    assert 'a.getAttribute("data-title")' in chrome._static("page.js").read_text()
 
 
 # Pages agree with each other (12 November 2026)
@@ -465,7 +465,7 @@ def test_fixed_pages_share_the_paper_layout_and_the_site_parts():
         assert "<h1>" in head and 'class="for-ai"' in head, name                 # the title and the AI line on top
         for sid in re.findall(r'<h2[^>]* id="([^"]+)"', page):
             assert f'href="#{sid}"' in page, (name, sid)                         # every section in the contents
-    css = (Path(site.__file__).parent / "static" / "site.css").read_text()
+    css = chrome._static("site.css").read_text()
     assert css.count("--text-width:") == 1 and "minmax(0, var(--text-width)) var(--rail-width)" in css
     for part in (".copy-box", ".copy-line", ".band", ".timeline", ".features", ".feature-card", ".alt-path"):
         assert f"{part} " in css, part
@@ -509,7 +509,7 @@ def test_the_home_page_is_short_and_shows_three_paths():
     paths = re.findall(r'<a href="(/[a-z]+)"><svg', home.split('class="publish-paths three"')[1])
     assert paths == ["/lab", "/convert", "/agents"] and "Convert your paper" in home
     assert chrome.RECENT == 6
-    css = (Path(site.__file__).parent / "static" / "site.css").read_text()
+    css = chrome._static("site.css").read_text()
     assert ".recent .card-summary { -webkit-line-clamp: 2;" in css
     docs = [example() for _ in range(chrome.RECENT + 1)]
     for n, d in enumerate(docs):
@@ -520,7 +520,7 @@ def test_the_home_page_is_short_and_shows_three_paths():
 
 def test_only_the_address_table_keeps_its_first_column_on_one_line():
     """A rule for the AI connector's formats table squeezed the Lab's commands off the page: it is scoped to it."""
-    css = (Path(site.__file__).parent / "static" / "site.css").read_text()
+    css = chrome._static("site.css").read_text()
     assert ".table-wrap td:first-child code" not in css and ".addresses td:first-child code" in css
     assert '<table class="addresses">' in site.fixed_page("agents", BASE)
     assert '<table class="addresses">' not in site.fixed_page("lab", BASE)
