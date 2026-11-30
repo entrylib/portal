@@ -1155,9 +1155,18 @@ def _paper_body(doc, parts, record, more, *, file_url=None, ref_text=None, score
     body.clear()
     names = {c["id"]: " ".join(c["name"].split()) for c in doc.get("claims") or []
              if isinstance(c, dict) and isinstance(c.get("id"), str) and isinstance(c.get("name"), str)}
-    def by_name(cids):                                   # claims in the contents: the ID, then the name
+    def band(cid):                                       # a claim's Support band, as its heading shows it
+        per = scores.get("claims") if isinstance(scores, dict) else None
+        sc = per.get(cid) if isinstance(per, dict) else None
+        b = sc.get("band") if isinstance(sc, dict) and sc.get("band") in score_html.BANDS else None
+        if not b:
+            return ""
+        return (f' class="band-{b}" title="{esc(score_html.NAME)} {esc(sc.get("score"))}, '
+                f'{esc(score_html.BANDS[b].lower())}"')
+
+    def by_name(cids):              # claims in the contents: the ID, then the name, in the colour of its heading
         return '<ol class="pv-toc">' + "".join(
-            f'<li><a href="#{esc(cid)}"><span class="pv-toc-id">{esc(cid)}</span> '
+            f'<li><a href="#{esc(cid)}"{band(cid)}><span class="pv-toc-id">{esc(cid)}</span> '
             f'<span>{textview.html(names.get(cid, ""))}</span></a></li>' for cid in cids) + "</ol>"
     for sid, title, c, block in view["sections"]:
         body.append(block)
