@@ -874,6 +874,10 @@ form.inline { display: inline; margin-left: 8px; }
 }
 .pv-toc { list-style: none; margin: 6px 0 6px; padding: 0; font-size: 14px; line-height: 1.3; display: flex; flex-direction: column; gap: 6px; }
 .pv-toc a { display: grid; grid-template-columns: 2.3em minmax(0, 1fr); }
+/* a claim in the contents takes the colour of its heading, its Support band (design §7.4, *A claim*) */
+.cs-toc .pv-toc a.band-high { color: var(--high); }
+.cs-toc .pv-toc a.band-medium { color: var(--medium); }
+.cs-toc .pv-toc a.band-low { color: var(--low); }
 /* The claims by name are folded in the contents: with dozens of claims the list ran off the screen. Open, the
    contents scroll on their own (.cs-toc, claimset.css). */
 .pv-toc-fold > summary { cursor: pointer; font-size: 14px; color: var(--muted); line-height: 1.6; }
