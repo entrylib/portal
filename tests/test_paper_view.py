@@ -663,3 +663,16 @@ def test_a_claim_heading_takes_its_score_colour_and_links_its_page():
     assert c3.index("</a>") < c3.index('<span class="pv-tags">')                                 # the tags outside
     c2 = article(claims, "C2")
     assert '<span class="pv-head-text">' in c2                              # no score: no colour, nothing guessed
+
+
+def test_a_claim_in_the_contents_takes_its_heading_colour():
+    """Design §7.4, *A claim* (30 November 2026): a claim's entry in *On this page* has its heading's colour and
+    title; a claim without a score keeps the ink."""
+    doc = proofs()
+    scores = {"claims": {"C1": {"score": 94, "band": "high"}, "C3": {"score": 55, "band": "low"}}}
+    _opening, nav, _body, _view = site._paper_body(doc, {}, "/p/2026.000099/record", "", scores=scores)
+    assert '<a href="#C1" class="band-high" title="Support 94, well supported"><span class="pv-toc-id">C1' in nav
+    assert '<a href="#C3" class="band-low" title="Support 55, weakly supported"><span class="pv-toc-id">C3' in nav
+    assert '<a href="#C2"><span class="pv-toc-id">C2' in nav
+    css = (Path(site.__file__).parent / "static" / "site.css").read_text(encoding="utf-8")
+    assert ".cs-toc .pv-toc a.band-low { color: var(--low); }" in css
