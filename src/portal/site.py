@@ -23,6 +23,7 @@ from importlib import resources
 from pathlib import Path
 
 from claimset.claim import claim_bundle
+from claimset.subfields import SUBFIELDS
 from entrylib_pages.paper_page import (  # noqa: F401 - the paper's pages, shared with `claimset preview`
     ICON,
     INTERESTS_NOTE,
@@ -41,7 +42,6 @@ from entrylib_pages.paper_page import (  # noqa: F401 - the paper's pages, share
     _source,
     _source_authors,
     _split_name,
-    _subfields,
     _summary,
     byline,
     contents,
@@ -1918,7 +1918,7 @@ def write_fixed(published_dir, base_url):
     _write(published_dir / "site.css", _static("site.css").read_text(encoding="utf-8"))
     _write(published_dir / "404.html", not_found_page())               # Caddy's answer to a missing static file
     _write(published_dir / "503.html", unavailable_page())             # Caddy's answer while the app restarts
-    subs = _subfields()                                     # for agents proposing a subfield (claimset spec §3.1)
+    subs = SUBFIELDS                                     # for agents proposing a subfield (claimset spec §3.1)
     _write(published_dir / "subfields.json", json.dumps(
         [{"id": f"openalex:subfields/{k}", "name": v} for k, v in sorted(subs.items(), key=lambda kv: kv[1])],
         indent=1, ensure_ascii=False) + "\n")

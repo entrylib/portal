@@ -4,4 +4,6 @@ import sys
 
 from entrylib_pages import page_css as _moved
 
+from . import pages_format  # noqa: F401 - the claimset format the pages are drawn with
+
 sys.modules[__name__] = _moved
