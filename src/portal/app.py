@@ -566,8 +566,28 @@ def create_app(settings=None, pool=None, run_expiry=True, orcid=None, publisher=
                                            "else.", ("/submissions", "Your submissions")), 404)
         base = f"/submissions/{submission}/preview"
         html_ = pages.session_preview(ctx, scores=preview_scores, base_url=settings.base_url, view=view,
-                                      views=(base, f"{base}?view=record"))
+                                      views=(base, f"{base}?view=record"),
+                                      file_url=previews.file_url(ctx, f"{base}/files/", settings.published_dir,
+                                                                 settings.base_url))
         return HTMLResponse(html_, headers={"Content-Security-Policy": session_csp})
+
+    @app.get("/submissions/{submission}/preview/files/{rel:path}", include_in_schema=False)
+    def submission_preview_file(request: Request, submission: str, rel: str):
+        """A figure of the package of a submission waiting for the guarantor signed in, for its preview (§4.2)."""
+        with pool.connection() as conn:
+            who = consent.session(conn, request.cookies.get(SESSION_COOKIE))
+            path = consent.pending_file(conn, submission, who[0], settings.submissions_dir) if who else None
+        return _preview_image(path, rel)
+
+    def _preview_image(path, rel):
+        """An image of a pending submission's package, as it will be published; 404 for anything else."""
+        found = previews.package_image(path, rel) if path else None
+        if found is None:
+            return Response(status_code=404)
+        content, media = found
+        return Response(content, media_type=media, headers={
+            "Cache-Control": "private, max-age=3600", "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox"})
 
     def _draftable(conn, who, key):
         """The current version of the paper at `key` that the person signed in guarantees and may make a LaTeX draft
@@ -793,9 +813,18 @@ def create_app(settings=None, pool=None, run_expiry=True, orcid=None, publisher=
         html_ = pages.consent(ctx, f"{settings.base_url}/consent/{token}/start", status_url,
                               attach_url=f"/consent/{token}/package", attached=attached, scores=preview_scores,
                               base_url=settings.base_url, view=view,
-                              views=(f"/consent/{token}", f"/consent/{token}?view=record"))
+                              views=(f"/consent/{token}", f"/consent/{token}?view=record"),
+                              file_url=previews.file_url(ctx, f"/consent/{token}/files/", settings.published_dir,
+                                                         settings.base_url))
         # the preview is a paper page: its own script (page.js: pop-ups, contents) runs, as on a published page
         return HTMLResponse(html_, headers={"Content-Security-Policy": session_csp})
+
+    @app.get("/consent/{token}/files/{rel:path}", include_in_schema=False)
+    def consent_file(token: str, rel: str):
+        """A figure of the package of the submission this consent link is for, while it is pending (§4.2)."""
+        with pool.connection() as conn:
+            ctx = consent.page_context(conn, token, settings.submissions_dir)
+        return _preview_image(ctx.get("file") if ctx and ctx["state"] == "pending" else None, rel)
 
     async def _form_file(request):
         """The file of a form's `package` field, saved to a temporary file; None if absent. Raises UploadTooLarge."""

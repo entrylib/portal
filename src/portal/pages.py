@@ -48,7 +48,7 @@ def _source_box(ctx):
 
 
 def consent(ctx, start_url, status_url, attach_url=None, attached=False, scores=None, base_url="", view="paper",
-            views=("?", "?view=record")):
+            views=("?", "?view=record"), file_url=None):
     """The page a guarantor opens from their consent link: while it is pending, a preview of the claimset's page as it
     will be published (design §4.2), with the Confirm button in a bar that stays at the top. A submission waiting for
     its package (design §4.4) asks for it first: the Confirm button comes once it is attached."""
@@ -63,7 +63,7 @@ def consent(ctx, start_url, status_url, attach_url=None, attached=False, scores=
                             "it again."}
         return message("Confirm a submission", texts.get(state, state), status_url)
     if ctx.get("doc"):
-        return _preview(ctx, start_url, attach_url, attached, scores, base_url, view, views)
+        return _preview(ctx, start_url, attach_url, attached, scores, base_url, view, views, file_url=file_url)
     principal = "".join(f"<li>{escape(s)}</li>" for s in ctx["principal"])
     correction = ""
     if ctx["kind"] == "correction":
@@ -96,7 +96,7 @@ expect this, ignore it: nothing is published without your confirmation.</p>
 
 
 def _preview(ctx, start_url, attach_url, attached, scores, base_url, view="paper", views=("?", "?view=record"),
-             actions=None, package=None):
+             actions=None, package=None, file_url=None):
     """The pending consent page: the bar, what confirming means, and the paper as it will be published, in its paper
     view or its record (`view`; `views`: the two addresses of the consent page that show them). `actions` and
     `package`, given for a guarantor signed in (session_preview), replace the bar's button and the package form."""
@@ -132,7 +132,7 @@ def _preview(ctx, start_url, attach_url, attached, scores, base_url, view="paper
         f"submission is deleted. If you did not expect this, ignore it: nothing is published without your "
         f"confirmation.</p>")
     return site.preview_page(ctx["doc"], base_url=base_url, bar=bar, statement=statement, scores=scores, view=view,
-                             paper_href=views[0], record_href=views[1])
+                             paper_href=views[0], record_href=views[1], file_url=file_url)
 
 
 def _removals_box(ctx):
@@ -150,7 +150,7 @@ def _removals_box(ctx):
             f"{escape(ctx['target'])}:</p><ul>{items}</ul><p>{origin}</p></div>")
 
 
-def session_preview(ctx, scores=None, base_url="", view="paper", views=("?", "?view=record")):
+def session_preview(ctx, scores=None, base_url="", view="paper", views=("?", "?view=record"), file_url=None):
     """The preview Your submissions opens for a guarantor signed in (design §4.2): the consent link's page, the same
     in every part, but for its bar's buttons. The guarantor has signed in with ORCID already, so the blue one confirms
     at once, by a one-time ticket (`ctx["ticket"]`, as Your submissions' Confirm button), or for a submission waiting
@@ -166,7 +166,7 @@ def session_preview(ctx, scores=None, base_url="", view="paper", views=("?", "?v
                   'value="confirm">Confirm and publish</button></form>')
         package = ""
     return _preview(ctx, None, None, False, scores, base_url, view, views,
-                    actions=f'<div class="preview-actions">{action}{back}</div>', package=package)
+                    actions=f'<div class="preview-actions">{action}{back}</div>', package=package, file_url=file_url)
 
 
 def _confirm_button(ctx, start_url):
