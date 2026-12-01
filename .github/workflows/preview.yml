@@ -85,7 +85,7 @@ jobs:
           printf 'User-agent: *\nDisallow: /\n' > site/robots.txt
           printf '/*\n  X-Robots-Tag: noindex, nofollow\n' > site/_headers
       - name: Upload to Cloudflare Pages
-        uses: cloudflare/wrangler-action@v3
+        uses: cloudflare/wrangler-action@v4
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -94,7 +94,7 @@ jobs:
           preCommands: npx wrangler pages project create entrylib-preview --production-branch=main || true
           command: pages deploy site --project-name=entrylib-preview --branch=${{ steps.name.outputs.branch }} --commit-dirty=true
       - name: Say where the preview is
-        uses: actions/github-script@v8
+        uses: actions/github-script@v9
         env:
           URL: ${{ steps.name.outputs.url }}
         with:
