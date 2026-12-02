@@ -689,7 +689,7 @@ def _panel(doc, parts, base_url, key, scores=None, lab=None):
     issues = (f'<br><a href="/p/{key}@v{n}.issues.txt">Issues as text, for an agent</a>' if scores else "")
     # One row of files (design §7.4, *A leaner paper page*): the reading view is the Text file for AI button's.
     return (f'<aside class="panel" aria-label="About this paper">'
-            f'{score_html.panel_rows(scores, parts.get("lights"))}{_interests_row(doc)}'
+            f'{score_html.panel_rows(scores, parts.get("lights"), doc.get("claims"))}{_interests_row(doc)}'
             + _cite_row(f'{p["id"]}@v{n}', citation_text(doc, base_url),
                         f'<a href="/p/{key}@v{n}.bib" download>BibTeX</a>'
                         f'<a href="/p/{key}@v{n}.ris" download>RIS</a>', original)
