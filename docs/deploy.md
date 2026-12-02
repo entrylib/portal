@@ -206,7 +206,7 @@ by hand (Actions → Preview → Run workflow, branch `preview`, at `https://pre
 when it is right is it merged into `main`, by a pull request from `preview`, with a merge commit (not a squash, which
 would leave `preview` behind `main`). entrylib.org runs `main` alone. A ruleset on `main` requires pull requests and the
 check *Into main from preview only* (`.github/workflows/main-from-preview.yml`), which fails for a pull request from any
-other branch.
+other branch. Dependabot's updates go into `preview` too (`target-branch` in `.github/dependabot.yml`).
 
 Once, before the first preview (the workflow makes the Pages project, `entrylib-preview`, at its first run):
 
