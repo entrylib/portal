@@ -463,7 +463,7 @@ class TestPlannedEstimates(unittest.TestCase):
                             "lab_plan": "PL3", "not_obtained": ["u"], "flags": ["diagnostic_missing"]})
         doc["claims"].append(c)
         body = H.render_parts(doc)["body"]
-        self.assertIn("planned estimate", body)
+        self.assertRegex(body, r'id="C9"><p class="cs-claim-meta">.*?pv-plan-plan[^>]*>Planned<')  # its plan tag
         self.assertIn("lab plan PL3, planned 12 November 2026", body)
         self.assertIn("Not obtained:</span> u", body)
         self.assertIn("a run left out a check the plan required", body)
@@ -601,7 +601,8 @@ class TestCorrections(unittest.TestCase):
         page = site.paper_page(d, base_url="https://entrylib.test", listing=[{"version": 1}])
         self.assertIn('<div class="cs-popup-only" hidden><section class="cs-section" id="corrections">', page)
         self.assertNotIn('href="#corrections"', page)                         # not in the paper view's contents
-        self.assertIn('<a href="#corr-1">Why</a>', page.split("cs-popup-only", 1)[0])     # under the claim, in view
+        held = '<div class="cs-popup-only" hidden><section class="cs-section" id="corrections">'
+        self.assertIn('<a href="#corr-1">Why</a>', page.split(held, 1)[0])                # under the claim, in view
         principal = d["paper"]["contributions"][0]                         # a claim the paper view draws itself
         d["paper"]["published_as"]["corrections"][0]["field"] = f"{principal}.statement"
         page = site.paper_page(d, base_url="https://entrylib.test", listing=[{"version": 1}])
