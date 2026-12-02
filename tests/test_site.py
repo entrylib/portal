@@ -372,7 +372,7 @@ def test_publication_times(env):
 
 
 def test_reading_aids(env):
-    """Design §7.4: back to the top, the contents, buttons, Start here and what the Support score means."""
+    """Design §7.4: back to the top, the contents, buttons, the home page's cards and what the Support score means."""
     ctx, concept = published(env)
     out = ctx["published_dir"]
     page = (out / "p" / f"{KEY}.html").read_text()
@@ -390,7 +390,7 @@ def test_reading_aids(env):
     assert 'Claude &lt;Code&gt; <span class="cs-label">· drafting</span>' in shown
     assert 'aria-label="Person"' in site.person({"type": "human", "name": "A. B"}, "author")
     home = (out / "index.html").read_text()
-    assert 'class="start-here"' in home and "<strong>Support</strong> score, and click it to see why" in home
+    assert 'class="audiences"' in home and 'href="/lab">Start in the Lab' in home
     assert "{rubric}" not in home
     assert f'title="{site.esc(site.SUPPORT_NOTE)}"' in home
     site.write_fixed(out, BASE)

@@ -32,7 +32,7 @@ def test_the_score_says_what_it_measures(env):
     assert "no close match on EntryLib" not in page                     # says nothing while the library is small
     home = (out / "index.html").read_text()
     assert "Checks the record, not the science" not in home or "not peer review" in home
-    assert "<h3>Read it yourself</h3>" in home and "<h3>Ask your AI</h3>" in home and "publish →" not in home
+    assert "<h3>See what a paper really shows</h3>" in home and "Start here" not in home and "publish →" not in home
 
 
 def test_maths_outside_the_page_view_is_rendered():
@@ -498,17 +498,26 @@ def test_the_ai_connector_page_gives_each_service_its_steps():
     assert ">AI connector</a>" in page and ">For agents</a>" not in page      # in the menu too
 
 
-def test_the_home_page_is_short_and_shows_three_paths():
-    """Design §7.4, *Home page*: a lead of two sentences and three points before the search; three paths of the same
-    size; six recent papers with two lines of summary each, then All papers."""
+def test_the_home_page_is_short_and_says_what_each_visitor_gets():
+    """Design §7.4, *Home page*: a lead of three sentences, then the search; four cards of one shape, the Lab first,
+    each with one button and no second link; no Start here and no row of points; six recent papers with two lines of
+    summary each, then All papers."""
     from portal import chrome
     home = (Path(site.__file__).parent / "static" / "pages" / "home.html").read_text()
     lead = home.split('<p class="lead">')[1].split("</p>")[0]
-    assert lead.count(". ") + 1 == 2 and len(lead.split()) < 45
-    assert home.index('class="features home-points"') < home.index("{search}")
-    paths = re.findall(r'<a href="(/[a-z]+)"><svg', home.split('class="publish-paths three"')[1])
-    assert paths == ["/lab", "/convert", "/agents"] and "Convert your paper" in home
-    assert chrome.RECENT == 6
+    assert lead.count(". ") + 1 == 3 and len(lead.split()) < 60 and "named person answers" in lead
+    assert home.index('class="lead"') < home.index("{search}") < home.index('class="audiences"')
+    assert "home-points" not in home and "start-here" not in home and "publish-paths" not in home
+    cards = home.split('<div class="audience">')[1:]
+    assert len(cards) == 4
+    assert [re.search(r'<p class="audience-for">([^<]+)</p>', c).group(1) for c in cards] == [
+        "For researchers", "For authors", "For readers and reviewers", "For your AI assistant"]
+    for c in cards:                                     # the same parts in each, one link: its button
+        assert re.fullmatch(r'\n<span class="audience-icon"><svg .*?</svg></span>\n<p class="audience-for">[^<]+</p>\n'
+                            r'<h3>[^<]+</h3>\n<p>[^<]+</p>\n'
+                            r'<a class="audience-go" href="/[a-z]+">[^<]+ \u2192</a>\n</div>\n'
+                            r'(</div>\n</section>\n)?', c, re.S)
+    assert re.findall(r'<a class="audience-go" href="(/[a-z]+)"', home) == ["/lab", "/convert", "/read", "/agents"]
     css = chrome._static("site.css").read_text()
     assert ".recent .card-summary { -webkit-line-clamp: 2;" in css
     docs = [example() for _ in range(chrome.RECENT + 1)]
