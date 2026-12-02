@@ -1,15 +1,19 @@
 version: 2
 updates:
+  # Every update goes into preview, as every change does (docs/deploy.md, *Branches*): a pull request into main from
+  # any other branch fails the check *Into main from preview only*.
   # Requirements are lower bounds only (>=) and CI installs the newest versions, so a bound is raised by hand when the
   # code needs a newer version: increase-if-necessary changes a requirement only when a release falls outside it.
   # Vulnerable versions are handled by Dependabot security updates (repository settings), not here.
   - package-ecosystem: pip
     directory: /
+    target-branch: preview
     schedule:
       interval: monthly
     versioning-strategy: increase-if-necessary
   - package-ecosystem: github-actions
     directory: /
+    target-branch: preview
     schedule:
       interval: monthly
     groups:
@@ -17,6 +21,7 @@ updates:
         patterns: ["*"]
   - package-ecosystem: docker
     directory: /
+    target-branch: preview
     schedule:
       interval: monthly
     groups:
