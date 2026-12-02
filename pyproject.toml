@@ -12,7 +12,7 @@ requires-python = ">=3.12"
 authors = [{name = "Claimset contributors"}]
 dependencies = [
   # EntryLib's pages for a claimset (the paper view and the record), shared with `claimset preview` (design §7.1).
-  "entrylib-pages>=0.2.0",
+  "entrylib-pages>=0.4.1",
   # The claimset package is the single source of the format's rules: the portal calls it, never reimplements it.
   # From PyPI, not pinned: the portal works with whatever claimset it is given, at least portal.MIN_CLAIMSET. On the
   # server claimset is updated on its own, without rebuilding the portal (design §10).
