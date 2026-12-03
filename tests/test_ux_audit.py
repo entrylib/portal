@@ -209,9 +209,10 @@ def test_a_summary_leads_the_card_and_the_description():
 def test_the_convert_page():
     page = site.fixed_page("convert", BASE)
     assert 'id="convert-line"' in page and 'data-copy="convert-line"' in page and "page.js" in page
-    assert f"Turn my paper into a claimset for EntryLib, following {BASE}/convert.txt</p>" in page
-    assert f'<p class="for-ai">AI assistants, your instructions: <a href="{BASE}/convert.txt">' in page
-    assert "Only the paper's authors" in page and "claimset-from-paper" not in page     # the instructions: convert.txt
+    # the address given to assistants is a page whose addresses are links, whoever fetches it (design §7.4)
+    assert f"Turn my paper into a claimset for EntryLib, following {BASE}/convert.read</p>" in page
+    assert f'<p class="for-ai">AI assistants, your instructions: <a href="{BASE}/convert.read">' in page
+    assert "Only the paper's authors" in page and "claimset-from-paper" not in page     # the instructions: convert.read
     assert '<details class="more"' not in page and "What you get" in page     # nothing folded
     assert re.findall(r'<li class="(you|agent)">', page) == ["you", "agent", "you", "you", "agent", "you"]
     assert 'href="/p/2026.000012"' in page                                                # one converted paper
@@ -442,13 +443,17 @@ def test_every_page_tells_an_ai_assistant_where_to_look():
         page = site.fixed_page(name, base)
         assert page.count('class="for-ai"') == 1, name
         assert page.index('class="for-ai"') > page.index("</h1>"), name          # under the title
-    assert f"{base}/convert.txt" in site.fixed_page("convert", base).split('class="for-ai"')[1][:300]
+    assert f"{base}/convert.read" in site.fixed_page("convert", base).split('class="for-ai"')[1][:300]
     lab = site.fixed_page("lab", base).split('class="for-ai"')[1][:400]
-    assert f"{base}/skills/claimset-lab.md" in lab and f"{base}/study-planning.txt" in lab
-    assert f"{base}/llms.txt" in site.fixed_page("about", base)
-    assert f"{base}/skills/claimset-submit.md" in site.submit_page("<p>Upload.</p>")
+    # each line gives a text's page, whose addresses are links, never the text: ChatGPT opens only links (§7.4)
+    assert f"{base}/skills/claimset-lab.read" in lab and f"{base}/study-planning.read" in lab
+    assert f"{base}/llms.read" in site.fixed_page("about", base)
+    assert f"{base}/skills/claimset-submit.read" in site.submit_page("<p>Upload.</p>")
     plain = chrome.shell("A page", '<div class="wrap prose"><h1>A page</h1><p>Text.</p></div>')
-    assert plain.count('class="for-ai"') == 1 and f"{base}/llms.txt" in plain
+    assert plain.count('class="for-ai"') == 1 and f"{base}/llms.read" in plain
+    for name in site.PAGES:
+        line = site.fixed_page(name, base).split('class="for-ai"')[1].split("</p>")[0]
+        assert not re.search(r'href="[^"]+\.(md|txt)"', line), name
     no_title = chrome.shell("A page", '<div class="wrap"><p>Text.</p></div>')
     assert '<div class="wrap"><p class="for-ai">' in no_title
     own = chrome.shell("A page", '<h1>A</h1>' + chrome.for_ai(("x", "https://e.org/x")))

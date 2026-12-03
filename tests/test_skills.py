@@ -187,10 +187,11 @@ def test_assistants_get_the_texts_as_pages_with_links_and_the_specification_in_p
     cat = skills.catalogue()
     page = (out / "convert.read.html").read_text()
     for n in ("claimset-from-paper", "claimset-submit"):
-        assert f'<a href="{BASE}/skills/{n}.md">{BASE}/skills/{n}.md</a>' in page
+        assert f'<a href="{BASE}/skills/{n}.read">{BASE}/skills/{n}.md</a>' in page        # to the skill's page
         assert (out / "skills" / f"{n}.read.html").exists()
     assert f'<a href="{BASE}/spec/claimset/parts/">{BASE}/spec/claimset/parts/</a>' in page
-    assert '<link rel="canonical" href="https://entrylib.test/convert">' in page and "<script" not in page
+    assert '<link rel="canonical" href="https://entrylib.test/convert.read">' in page and "<script" not in page
+    assert "/convert.read" in site.SITEMAP_PAGES                                  # indexed: Gemini opens only those
     skill = (out / "skills" / "claimset-submit.read.html").read_text()
     assert "<pre>" in skill and '<link rel="canonical" href="https://entrylib.test/skills/claimset-submit">' in skill
     # the specification in parts: every numbered section and appendix is in one, none too large, nothing lost but
@@ -207,7 +208,13 @@ def test_assistants_get_the_texts_as_pages_with_links_and_the_specification_in_p
             assert heading in kept, heading
     folder = out / "spec" / "claimset" / "parts"
     index = (folder / "index.html").read_text()
-    assert f'<a href="{BASE}/spec/claimset/parts/8">{BASE}/spec/claimset/parts/8</a>' in index
+    assert f'<a href="{BASE}/spec/claimset/parts/8">{BASE}/spec/claimset/parts/8.md</a>' in index    # to its page
+    assert (out / "spec" / "claimset.read.html").read_text() == index          # the specification's page: its parts
+    lab = (out / "spec" / "lab-record.read.html").read_text()                  # every long one, in parts
+    assert f'<a href="{BASE}/spec/lab-record/parts/1">' in lab
+    assert (out / "spec" / "lab-record" / "parts" / "1.md").exists()
+    small = (out / "spec" / "extensions" / "review.read.html").read_text()     # a short one, whole
+    assert "<pre># " in small and "/parts/" not in small
     assert (folder / "8.md").read_text().startswith("## 8. Statement text rules")
     eight = (folder / "8.html").read_text()
     assert f'previous: <a href="{BASE}/spec/claimset/parts/7">' in eight
@@ -218,12 +225,21 @@ def test_assistants_get_the_texts_as_pages_with_links_and_the_specification_in_p
     assert "Ask me to attach the three files instead" in shown
     assert f"{BASE}/spec/claimset/parts/" in reading.llms_txt(BASE)
     caddy = (Path(__file__).resolve().parent.parent / "deploy" / "Caddyfile").read_text()
-    for rule in ("rewrite @assistant_convert_text /convert.read.html",
-                 "rewrite @assistant_skill /skills/{re.skill.1}.read.html",
-                 "rewrite @assistant_spec /spec/claimset/parts/index.html",
-                 "rewrite @assistant_spec_part /spec/claimset/parts/{re.specpart.1}.html"):
+    for rule in ("rewrite @assistant_text /{re.readtext.1}.read.html",
+                 "rewrite @assistant_guide /{re.guide.1}/{re.guide.2}.read.html",
+                 "rewrite @assistant_spec /spec/{re.spec.1}.read.html",
+                 "rewrite @assistant_spec_part /spec/{re.specpart.1}/parts/{re.specpart.2}.html"):
         assert rule in caddy, rule
-    assert " /convert.read.html " in caddy                                      # served from the published files
+    for path in ("/convert.read", "/llms.read", "/study-planning.read"):        # served from the published files
+        assert f" {path} " in caddy and f" {path}.html " in caddy, path
+    assert (out / "llms.read.html").exists() and (out / "study-planning.read.html").exists()
+    # every address an assistant is led to has its page, and the versions' whole texts are left alone
+    for path, page in (("/llms.txt", "/llms.read"), ("/skills/claimset-submit.md", "/skills/claimset-submit.read"),
+                       ("/study-planning/prediction.md", "/study-planning/prediction.read"),
+                       ("/spec/claimset.md", "/spec/claimset.read"),
+                       ("/spec/claimset/0.46.md", "/spec/claimset/0.46.md"),
+                       ("/spec/lab-record/parts/5.17.md", "/spec/lab-record/parts/5.17")):
+        assert specs.read_href(BASE + path, BASE) == BASE + page, path
 
 
 def test_a_text_page_links_every_address_and_escapes_the_rest():

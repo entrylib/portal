@@ -78,30 +78,32 @@
 		header_regexp User-Agent (?i)(ChatGPT-User|OAI-SearchBot|Claude-User|Claude-SearchBot|Perplexity-User|GoogleAgent-URLContext|Google-GeminiNotebook|Google-NotebookLM|MistralAI-User|DuckAssistBot|meta-externalfetcher|cohere-ai)
 	}
 	rewrite @assistant_convert /convert.read.html
-	# The texts an assistant is sent to write a claimset (/convert.txt, the skills, the specification) are plain text,
-	# whose addresses are not links; ChatGPT opens only links, so it could open none of them (3 December 2026).
-	# Assistants get each as a web page with its addresses as links, and the specification, too long for their
-	# fetchers whole, as the list of its parts; the whole stays at /spec/claimset/<version>.md.
-	@assistant_convert_text {
-		path /convert.txt
+	# The texts the site addresses to assistants (llms.txt, the instructions of /convert and /lab, the skills, the
+	# guides, the specifications) are plain text, whose addresses are not links; ChatGPT opens only links, so it could
+	# open none of them (3 December 2026). Each has a page with its addresses as links at its `.read` address, which
+	# the site's lines for AI assistants give (specs.read_href); an assistant asking for the text by its own address
+	# gets that page too. A long specification's page is the list of its parts; the whole stays at
+	# /spec/<name>/<version>.md, which no rule rewrites.
+	@assistant_text {
+		path_regexp readtext ^/(llms|convert|study-planning)\.txt$
 		header_regexp User-Agent (?i)(ChatGPT-User|OAI-SearchBot|Claude-User|Claude-SearchBot|Perplexity-User|GoogleAgent-URLContext|Google-GeminiNotebook|Google-NotebookLM|MistralAI-User|DuckAssistBot|meta-externalfetcher|cohere-ai)
 	}
-	rewrite @assistant_convert_text /convert.read.html
-	@assistant_skill {
-		path_regexp skill ^/skills/([a-z0-9-]+)\.md$
+	rewrite @assistant_text /{re.readtext.1}.read.html
+	@assistant_guide {
+		path_regexp guide ^/(skills|study-planning)/([a-z0-9-]+)\.md$
 		header_regexp User-Agent (?i)(ChatGPT-User|OAI-SearchBot|Claude-User|Claude-SearchBot|Perplexity-User|GoogleAgent-URLContext|Google-GeminiNotebook|Google-NotebookLM|MistralAI-User|DuckAssistBot|meta-externalfetcher|cohere-ai)
 	}
-	rewrite @assistant_skill /skills/{re.skill.1}.read.html
-	@assistant_spec {
-		path /spec/claimset.md
-		header_regexp User-Agent (?i)(ChatGPT-User|OAI-SearchBot|Claude-User|Claude-SearchBot|Perplexity-User|GoogleAgent-URLContext|Google-GeminiNotebook|Google-NotebookLM|MistralAI-User|DuckAssistBot|meta-externalfetcher|cohere-ai)
-	}
-	rewrite @assistant_spec /spec/claimset/parts/index.html
+	rewrite @assistant_guide /{re.guide.1}/{re.guide.2}.read.html
 	@assistant_spec_part {
-		path_regexp specpart ^/spec/claimset/parts/([A-Za-z0-9.]+)\.md$
+		path_regexp specpart ^/spec/([a-z][a-z/-]*)/parts/([A-Za-z0-9.-]+)\.md$
 		header_regexp User-Agent (?i)(ChatGPT-User|OAI-SearchBot|Claude-User|Claude-SearchBot|Perplexity-User|GoogleAgent-URLContext|Google-GeminiNotebook|Google-NotebookLM|MistralAI-User|DuckAssistBot|meta-externalfetcher|cohere-ai)
 	}
-	rewrite @assistant_spec_part /spec/claimset/parts/{re.specpart.1}.html
+	rewrite @assistant_spec_part /spec/{re.specpart.1}/parts/{re.specpart.2}.html
+	@assistant_spec {
+		path_regexp spec ^/spec/([a-z][a-z/-]*[a-z])\.md$
+		header_regexp User-Agent (?i)(ChatGPT-User|OAI-SearchBot|Claude-User|Claude-SearchBot|Perplexity-User|GoogleAgent-URLContext|Google-GeminiNotebook|Google-NotebookLM|MistralAI-User|DuckAssistBot|meta-externalfetcher|cohere-ai)
+	}
+	rewrite @assistant_spec /spec/{re.spec.1}.read.html
 	@wants_text_convert {
 		path /convert /convert/
 		header_regexp Accept ^\s*text/(plain|markdown)
@@ -129,7 +131,7 @@
 		file_server
 	}
 
-	@published path / /index.html /lab /about /agents /privacy /how-to-judge /convert /convert.txt /convert.read.html /convert/message.txt /study-planning.txt /all /feed.xml /site.css /page.js /claimset.css /spec /spec/* /skills /skills/* /study-planning /study-planning/* /fonts/* /p/* /index.jsonl /llms.txt /robots.txt /subfields.json /sitemap.xml /.well-known/security.txt /favicon.ico /favicon.svg /apple-touch-icon.png /icon-192.png /icon-512.png /site.webmanifest /og-card.png /indexnow.txt
+	@published path / /index.html /lab /about /agents /privacy /how-to-judge /convert /convert.read /convert.txt /convert.read.html /convert/message.txt /study-planning.txt /study-planning.read /study-planning.read.html /all /feed.xml /site.css /page.js /claimset.css /spec /spec/* /skills /skills/* /study-planning /study-planning/* /fonts/* /p/* /index.jsonl /llms.txt /llms.read /llms.read.html /robots.txt /subfields.json /sitemap.xml /.well-known/security.txt /favicon.ico /favicon.svg /apple-touch-icon.png /icon-192.png /icon-512.png /site.webmanifest /og-card.png /indexnow.txt
 	handle @published {
 		root * /srv/published
 		header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
