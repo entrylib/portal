@@ -189,15 +189,26 @@ def short(base_url, cat):
         "and submit only when I say so.\n")
 
 
+#: The last sentence of a line people paste (line(), planning.line()): what to do when an address will not open.
+IF_NOT_OPENED = "If you cannot open one of these, tell me which, and I will attach it."
+
+
 def line(base_url, cat=None):
     """The line /convert gives people to paste with their paper: the instructions' address and the address of every
     text they need, each a page with links. An assistant such as ChatGPT opens an address its person wrote, but
     not one it found in a page it fetched (3 December 2026), so the person's line names them all (design §7.4)."""
     base = base_url.rstrip("/")
     cat = catalogue() if cat is None else cat
-    skills = [f"{base}/skills/{n}.read" for n in (FROM_PAPER, SUBMIT) if n in cat]
-    return (f"Turn my paper into a claimset for EntryLib, following {base}/convert.read. Read first "
-            + " and ".join(skills) + f", and the specification at {base}/spec/claimset.read.")
+    from . import specs
+    # each text with what it is, so that an assistant knows what it lacks when one will not open, and the
+    # specification's page for what it is: the list of its parts, the ones to read first named
+    texts = [f"the {what} ({base}/skills/{n}.read)" for n, what in ((FROM_PAPER, "workflow"),
+                                                                    (SUBMIT, "writing and submission rules"))
+             if n in cat]
+    texts.append(f"the format specification ({base}/spec/claimset.read, a list of its parts: start with "
+                 f"{specs.CLAIMSET_FIRST})")
+    return (f"Turn my paper into a claimset for EntryLib, following {base}/convert.read. Before you start, read "
+            + ", ".join(texts[:-1]) + " and " + texts[-1] + ". " + IF_NOT_OPENED)
 
 
 def shown(base_url, cat=None):

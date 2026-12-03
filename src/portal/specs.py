@@ -249,6 +249,8 @@ def _group(section, group):
     return _part_id(group[0][0]), f"{section}: {what}", "\n".join(p for _, p in group)
 
 
+#: The parts of the Claimset specification to read first, as the lines people paste name them (skills.line).
+CLAIMSET_FIRST = "sections 1 to 3, 8 and 10, and Appendix A"
 #: How to read the Claimset specification's parts, to write a claimset.
 CLAIMSET_ADVICE = ("Read the parts in order: 1, 2 and 3 say what a claimset holds, 8 how its text is written, 10 "
                    "what the validator checks; Appendix A is a whole example. ")

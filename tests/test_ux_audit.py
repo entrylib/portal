@@ -210,7 +210,7 @@ def test_the_convert_page():
     page = site.fixed_page("convert", BASE)
     assert 'id="convert-line"' in page and 'data-copy="convert-line"' in page and "page.js" in page
     # the address given to assistants is a page whose addresses are links, whoever fetches it (design §7.4)
-    assert f"Turn my paper into a claimset for EntryLib, following {BASE}/convert.read. Read first " in page
+    assert f"Turn my paper into a claimset for EntryLib, following {BASE}/convert.read. Before you start, read " in page
     assert f'<p class="for-ai">AI assistants, your instructions: <a href="{BASE}/convert.read">' in page
     # the instructions are in convert.read; the page names the skills only as addresses in the line to paste
     assert "Only the paper's authors" in page and page.count("claimset-from-paper") == 1
