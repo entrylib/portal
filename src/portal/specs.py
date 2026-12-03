@@ -177,10 +177,11 @@ def read_href(url, base):
 def text_page(title, text, canonical, alternate=None, intro="", base=None, href=None):
     """A text (Markdown or plain) as a minimal web page for AI assistants: the text, escaped, with every web address
     in it a link, since an assistant such as ChatGPT opens only links, never an address written in a text file
-    (design §7.4, *For AI assistants*). A link to one of the site's texts (`base`) leads to its page (read_href), or
-    where `href(address)` says. No styles, no scripts, no navigation but `intro`."""
+    (design §7.4, *For AI assistants*). An address of one of the site's texts (`base`) is shown and linked as its page
+    (read_href), or as `href(address)` says: an assistant quotes the address it reads, and the text's own address
+    ChatGPT could not open (3 December 2026). No styles, no scripts, no navigation but `intro`."""
     href = href or ((lambda u: read_href(u, base)) if base else (lambda u: u))
-    body = "".join(f'<a href="{markdown.esc(href(m))}">{markdown.esc(m)}</a>' if i % 2 else markdown.esc(m)
+    body = "".join(f'<a href="{markdown.esc(href(m))}">{markdown.esc(href(m))}</a>' if i % 2 else markdown.esc(m)
                    for i, m in enumerate(_split_urls(text)))
     alt = f'<link rel="alternate" type="text/plain" href="{markdown.esc(alternate)}">' if alternate else ""
     return ('<!doctype html>\n<html lang="en"><head><meta charset="utf-8">'

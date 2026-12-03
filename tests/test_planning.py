@@ -100,7 +100,7 @@ def test_the_site_publishes_the_installed_guides(env):
     assert (out / "study-planning" / "index.html").exists()
     assert (out / "study-planning" / "message.txt").read_text() == planning.message(BASE, cat)
     lab = (out / "lab.html").read_text()
-    assert 'id="plan"' in lab and 'data-copy="plan-line"' in lab and f"{BASE}/study-planning.txt" in lab
+    assert 'id="plan"' in lab and 'data-copy="plan-line"' in lab and f"{BASE}/study-planning.read" in lab
     assert (out / "study-planning.txt").read_text() == planning.short(BASE, cat)
     assert "do not plan from memory" in (out / "study-planning.txt").read_text()
     assert "/study-planning.txt</loc>" in site.sitemap([], BASE)
