@@ -218,7 +218,9 @@ def test_the_convert_page():
     caddy = (Path(__file__).parent.parent / "deploy" / "Caddyfile").read_text()
     assert "/convert" in site.SITEMAP_PAGES and " /convert " in caddy
     assert "/convert.txt" in site.SITEMAP_PAGES and " /convert.txt " in caddy             # reachable, and indexed
-    assert "rewrite @assistant_convert /convert.txt" in caddy and "rewrite @wants_text_convert /convert.txt" in caddy
+    # an assistant gets the instructions as a page whose addresses are links; a request for plain text, the text
+    assert "rewrite @assistant_convert /convert.read.html" in caddy
+    assert "rewrite @wants_text_convert /convert.txt" in caddy
     assert 'href="/convert"' in (Path(site.__file__).parent / "static" / "pages" / "home.html").read_text()
 
 

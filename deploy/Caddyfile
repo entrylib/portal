@@ -77,7 +77,31 @@
 		path /convert /convert/
 		header_regexp User-Agent (?i)(ChatGPT-User|OAI-SearchBot|Claude-User|Claude-SearchBot|Perplexity-User|GoogleAgent-URLContext|Google-GeminiNotebook|Google-NotebookLM|MistralAI-User|DuckAssistBot|meta-externalfetcher|cohere-ai)
 	}
-	rewrite @assistant_convert /convert.txt
+	rewrite @assistant_convert /convert.read.html
+	# The texts an assistant is sent to write a claimset (/convert.txt, the skills, the specification) are plain text,
+	# whose addresses are not links; ChatGPT opens only links, so it could open none of them (3 December 2026).
+	# Assistants get each as a web page with its addresses as links, and the specification, too long for their
+	# fetchers whole, as the list of its parts; the whole stays at /spec/claimset/<version>.md.
+	@assistant_convert_text {
+		path /convert.txt
+		header_regexp User-Agent (?i)(ChatGPT-User|OAI-SearchBot|Claude-User|Claude-SearchBot|Perplexity-User|GoogleAgent-URLContext|Google-GeminiNotebook|Google-NotebookLM|MistralAI-User|DuckAssistBot|meta-externalfetcher|cohere-ai)
+	}
+	rewrite @assistant_convert_text /convert.read.html
+	@assistant_skill {
+		path_regexp skill ^/skills/([a-z0-9-]+)\.md$
+		header_regexp User-Agent (?i)(ChatGPT-User|OAI-SearchBot|Claude-User|Claude-SearchBot|Perplexity-User|GoogleAgent-URLContext|Google-GeminiNotebook|Google-NotebookLM|MistralAI-User|DuckAssistBot|meta-externalfetcher|cohere-ai)
+	}
+	rewrite @assistant_skill /skills/{re.skill.1}.read.html
+	@assistant_spec {
+		path /spec/claimset.md
+		header_regexp User-Agent (?i)(ChatGPT-User|OAI-SearchBot|Claude-User|Claude-SearchBot|Perplexity-User|GoogleAgent-URLContext|Google-GeminiNotebook|Google-NotebookLM|MistralAI-User|DuckAssistBot|meta-externalfetcher|cohere-ai)
+	}
+	rewrite @assistant_spec /spec/claimset/parts/index.html
+	@assistant_spec_part {
+		path_regexp specpart ^/spec/claimset/parts/([A-Za-z0-9.]+)\.md$
+		header_regexp User-Agent (?i)(ChatGPT-User|OAI-SearchBot|Claude-User|Claude-SearchBot|Perplexity-User|GoogleAgent-URLContext|Google-GeminiNotebook|Google-NotebookLM|MistralAI-User|DuckAssistBot|meta-externalfetcher|cohere-ai)
+	}
+	rewrite @assistant_spec_part /spec/claimset/parts/{re.specpart.1}.html
 	@wants_text_convert {
 		path /convert /convert/
 		header_regexp Accept ^\s*text/(plain|markdown)
@@ -105,7 +129,7 @@
 		file_server
 	}
 
-	@published path / /index.html /lab /about /agents /privacy /how-to-judge /convert /convert.txt /convert/message.txt /study-planning.txt /all /feed.xml /site.css /page.js /claimset.css /spec /spec/* /skills /skills/* /study-planning /study-planning/* /fonts/* /p/* /index.jsonl /llms.txt /robots.txt /subfields.json /sitemap.xml /.well-known/security.txt /favicon.ico /favicon.svg /apple-touch-icon.png /icon-192.png /icon-512.png /site.webmanifest /og-card.png /indexnow.txt
+	@published path / /index.html /lab /about /agents /privacy /how-to-judge /convert /convert.txt /convert.read.html /convert/message.txt /study-planning.txt /all /feed.xml /site.css /page.js /claimset.css /spec /spec/* /skills /skills/* /study-planning /study-planning/* /fonts/* /p/* /index.jsonl /llms.txt /robots.txt /subfields.json /sitemap.xml /.well-known/security.txt /favicon.ico /favicon.svg /apple-touch-icon.png /icon-192.png /icon-512.png /site.webmanifest /og-card.png /indexnow.txt
 	handle @published {
 		root * /srv/published
 		header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
