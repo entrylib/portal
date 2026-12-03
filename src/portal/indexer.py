@@ -40,7 +40,7 @@ from claimset.render import render
 from claimset.revision import doc_hash
 from psycopg.types.json import Jsonb
 
-from . import areas, chrome, crossref, history, ids, labrecord, notices, reading, scores, site, source
+from . import areas, chrome, crossref, history, ids, labrecord, notices, reading, scores, site, source, specs
 
 log = logging.getLogger(__name__)
 
@@ -634,6 +634,10 @@ def write_index(conn, published_dir, base_url):
     lines = [json.dumps(paper_card(r[0], base_url), ensure_ascii=False) for r in rows]
     _write(Path(published_dir) / "index.jsonl", "".join(line + "\n" for line in lines))
     _write(Path(published_dir) / "llms.txt", reading.llms_txt(base_url))
+    # and as a page with its addresses as links, the address every page's line for AI assistants gives (design §7.4)
+    _write(Path(published_dir) / "llms.read.html",
+           specs.text_page("EntryLib for AI agents", reading.llms_txt(base_url), f"{base_url}/llms.read",
+                           f"{base_url}/llms.txt", base=base_url))
     site.write_listings(published_dir, base_url, [r[0] for r in reversed(rows)], history.corrected_concepts(conn))
 
 

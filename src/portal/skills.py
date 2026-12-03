@@ -66,7 +66,7 @@ def page(shell, name, entry):
     main = (f'<div class="wrap spec"><p class="entry-top"><a href="/skills/">Skills</a> · <code>{name}</code> · '
             f'<a href="{text}">Plain text</a></p><article class="spec-body prose-like">{html}</article></div>')
     head = f'<link rel="alternate" type="text/markdown" href="{text}">'
-    ai = chrome.for_ai(chrome.base_url() + text)
+    ai = chrome.for_ai(f"{chrome.base_url()}/skills/{name}.read")      # the text as a page with links (design §7.4)
     return shell(entry["title"], main, head=head, ai=ai, canonical=f"/skills/{name}", script="/page.js",
                  description=entry["description"][:300] or f"The {name} skill for agents.")
 
@@ -201,7 +201,8 @@ def paths(cat):
 
 def write(published_dir, shell, write_file, base_url, root=None, examples=None):
     """Write the skills' pages and texts under `published_dir`/skills, the instructions /convert gives an author's
-    assistant (/convert.txt) and the full message it offers to download (/convert/message.txt)."""
+    assistant (/convert.read, a page with links; /convert.txt, the text) and the full message it offers to download
+    (/convert/message.txt)."""
     out = Path(published_dir)
     cat = catalogue(root)
     for name, entry in cat.items():
@@ -216,13 +217,15 @@ def write(published_dir, shell, write_file, base_url, root=None, examples=None):
     # addresses: ChatGPT opens only links, never an address written in a text file (design §7.4, *For AI assistants*)
     from . import specs
     base = base_url.rstrip("/")
+    # /convert.read: the address /convert gives assistants, a page with links whoever fetches it; each link to one of
+    # the site's texts leads to its page (specs.read_href)
     write_file(out / "convert.read.html",
                specs.text_page("Turn a paper into a claimset: instructions for AI assistants", shown(base_url, cat),
-                               f"{base}/convert", f"{base}/convert.txt"))
+                               f"{base}/convert.read", f"{base}/convert.txt", base=base))
     for name, entry in cat.items():
         write_file(out / "skills" / f"{name}.read.html",
                    specs.text_page(f"Skill {name}", entry["text"], f"{base}/skills/{name}",
-                                   f"{base}/skills/{name}.md"))
+                                   f"{base}/skills/{name}.md", base=base))
     return cat
 
 
