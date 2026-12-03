@@ -1295,7 +1295,7 @@ def fixed_page(name, base_url):
             .replace("{how_to_read}", HOW_TO_READ)
             .replace("{convert_request}", esc(skills.shown(base_url)))
             .replace("{plan_request}", esc(planning.short(base_url))))
-    ai = chrome.for_ai(f"{base_url}/llms.txt")                     # a page with its own line keeps it
+    ai = chrome.for_ai(f"{base_url}/llms.read")                    # a page with its own line keeps it
     return shell(title, _text_page(body, ai), active=active, description=description, script="/page.js")
 
 
@@ -1449,7 +1449,9 @@ CONSENT = ("By confirming, you state that you are the main author of this work a
 
 
 def _sign_in(path, orcid_ready):
-    return (f'<p><a class="button" href="{path}/start">Sign in with ORCID</a></p>' if orcid_ready else
+    # a form, not a link: no search engine follows it to ORCID's sign-in (design §4.2)
+    return (f'<form method="post" action="{path}/start"><button type="submit">Sign in with ORCID</button></form>'
+            if orcid_ready else
             '<p class="muted">ORCID sign-in is not available now.</p>')
 
 
@@ -1761,7 +1763,7 @@ def submit_page(body):
                'without the consent link.</p>')
     intro_end = body.find("</p>") + len("</p>")                     # the guarantor's note after the introduction
     body = body[:intro_end] + waiting + body[intro_end:] if intro_end > 3 else waiting + body
-    ai = chrome.for_ai(f"{chrome.base_url()}/skills/claimset-submit.md")
+    ai = chrome.for_ai(f"{chrome.base_url()}/skills/claimset-submit.read")
     return shell("Publish a paper", f'<div class="wrap prose">{body}</div>', active="submit", ai=ai,
                  description="Publish a paper on EntryLib: upload the package or claimset file your AI agent made; "
                  "its responsible researcher confirms with ORCID.")
@@ -1879,8 +1881,9 @@ def write_listings(published_dir, base_url, docs, corrected=None):
 
 
 #: The site's own pages that search engines should know, besides the claimsets.
+# /convert.read and the .txt: Gemini opens only what Google indexed
 SITEMAP_PAGES = ["/", "/read", "/all", "/lab", "/agents", "/about", "/how-to-judge", "/convert",
-                 "/convert.txt", "/study-planning.txt", "/spec/"]  # .txt: Gemini opens only what Google indexed
+                 "/convert.read", "/convert.txt", "/study-planning.txt", "/spec/"]
 
 
 def sitemap(docs, base_url):
@@ -1939,6 +1942,7 @@ def write_fixed(published_dir, base_url):
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(f, dest)
     specs.write(published_dir, shell, _write)
+    specs.write_read_pages(published_dir, _write, base_url)    # pages and parts for assistants (design §7.4)
     before = {f.name: f.read_text(encoding="utf-8") for f in (published_dir / "skills").glob("*.md")}
     cat = skills.write(published_dir, shell, _write, base_url)
     changed = [n for n, e in cat.items() if before.get(f"{n}.md") != e["text"]]

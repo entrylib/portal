@@ -57,7 +57,8 @@ def test_without_guides_in_the_package_the_messages_name_the_repository(tmp_path
     assert planning.message(BASE, cat) == planning.short(BASE, cat)
     written = []
     planning.write(tmp_path / "out", site.shell, lambda p, t: written.append(p), BASE, root=empty)
-    assert written == [tmp_path / "out" / "study-planning.txt"]           # /lab's line still has its instructions
+    # /lab's line still has its instructions, as text and as a page with links (design §7.4)
+    assert written == [tmp_path / "out" / "study-planning.txt", tmp_path / "out" / "study-planning.read.html"]
 
 
 def test_pages_and_texts(tmp_path):

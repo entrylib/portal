@@ -80,8 +80,10 @@ submissions by URL an hour. Over a limit the answer is 429 with Retry-After: wai
 - Write a claimset only from the specification and the skills, never from memory, and invent no format: if you
   cannot read them, say so and stop. They are the claimset package's, published here for agents that cannot install
   it: {base}/skills/ (each skill as a page, {base}/skills/<name>, and as text, {base}/skills/<name>.md), the
-  specification at {base}/spec/claimset.md, and the MCP tool guide (a skill by name, or the specification or one of
-  its sections).
+  specification at {base}/spec/claimset.md (too long to read at once for some assistants: in parts, listed at
+  {base}/spec/claimset/parts/), and the MCP tool guide (a skill by name, or the specification or one of its
+  sections). An assistant that opens only links, never an address written in a text (ChatGPT), is given each of
+  these texts as a web page whose addresses are links.
 - How to write its text (mathematics in LaTeX between dollar signs, code in backticks, defined terms, references to
   the file's items, citations, paragraphs): the specification's statement text rules, {base}/spec/claimset.md §8
   (the MCP tool guide: name 'specification', section '8'), summed up once in the claimset-submit skill's *Writing
@@ -93,9 +95,10 @@ submissions by URL an hour. Over a limit the answer is 429 with Retry-After: wai
   'study-planning/prediction', one entry with section 'mean-forecasts') and at https://github.com/entrylib/study-planning.
   Propose its defaults to the person you work with, with their reasons; they are not requirements.
   {base}/study-planning.txt is the request a researcher gives an assistant to plan a study with them.
-- An author turning their own paper into a claimset: {base}/convert.txt, the instructions, which point to
-  {base}/skills/claimset-from-paper.md and {base}/skills/claimset-submit.md. {base}/convert/message.txt is the same
-  request with both skills and an example claimset in it, for an assistant that cannot open addresses.
+- An author turning their own paper into a claimset: {base}/convert.read, the instructions as a web page whose
+  addresses are links (as plain text: {base}/convert.txt), which point to {base}/skills/claimset-from-paper.md and
+  {base}/skills/claimset-submit.md (each as such a page too: {base}/skills/<name>.read). {base}/convert/message.txt
+  is the same request with both skills and an example claimset in it, for an assistant that cannot open addresses.
 
 ## Submit
 

@@ -107,7 +107,7 @@ def _preview(ctx, start_url, attach_url, attached, scores, base_url, view="paper
     elif ctx.get("waiting_package"):
         action = '<a class="button" href="#attach">First, attach the package</a>'
     else:
-        action = f'<a class="button" href="{escape(start_url)}">Confirm: sign in with ORCID</a>'
+        action = f'<a class="button" href="{escape(start_url)}" rel="nofollow">Confirm: sign in with ORCID</a>'
     bar = (f'<p class="preview-bar-text"><strong>Preview, not published yet.</strong> <span class="preview-more">'
            f'This is how the paper will look once published. Nothing is published until you confirm, by '
            f'{escape(expires)}.</span></p>{action}')
@@ -173,7 +173,7 @@ def _confirm_button(ctx, start_url):
     """The Confirm button, once nothing waits: a submission waiting for its package shows the package form instead."""
     if ctx.get("waiting_package"):
         return ""
-    return f'<p><a class="button" href="{escape(start_url)}">Sign in with ORCID and confirm</a></p>'
+    return f'<p><a class="button" href="{escape(start_url)}" rel="nofollow">Sign in with ORCID and confirm</a></p>'
 
 
 def _package_box(ctx, attach_url, attached):
