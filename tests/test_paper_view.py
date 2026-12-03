@@ -298,7 +298,8 @@ def test_the_pages_and_the_switch_between_them():
     assert "rewrite @wants_text /p/{re.paper.1}/overview.txt" in caddy
     assert "rewrite @wants_text_claim {re.claim.1}.txt" in caddy
     assert "rewrite @assistant_claim {re.claimpage.1}.txt" in caddy          # a principal claim's page: its file
-    assert "rewrite @wants_json {re.json.1}.json" in caddy and "/record" not in caddy
+    assert "rewrite @wants_json {re.json.1}.json" in caddy
+    assert not re.search(r"rewrite [^\n]*/record", caddy)              # no program is given the record by its rules
     assert "rewrite @slash {re.slash.1}" in caddy                    # /p/<id>/ is /p/<id>, for people too
     record = site.claimset_page(doc, base_url=BASE, listing=listing)
     assert '<a href="/p/2026.000099/record" aria-current="page"' in record
@@ -676,3 +677,27 @@ def test_a_claim_in_the_contents_takes_its_heading_colour():
     assert '<a href="#C2"><span class="pv-toc-id">C2' in nav
     css = chrome._static("site.css").read_text(encoding="utf-8")
     assert ".cs-toc .pv-toc a.band-low { color: var(--low); }" in css
+
+
+def test_every_claim_has_an_address():
+    """A claim's citation gives /p/<id>/C<n> (design §7.8); a claim with no page of its own is shown there in the
+    record, where every claim has its anchor; Google reported each such address as a 404 before."""
+    doc = proofs()
+    listing = [{"version": 1, "date": "2026-11-17"}]
+    pages = site.claim_pages(doc)
+    others = [c["id"] for c in doc["claims"] if c["id"] not in pages]
+    assert others
+    record = site.claimset_page(doc, base_url=BASE, listing=listing)
+    for cid in others:
+        assert f"{BASE}/p/2026.000099/{cid}" in site.citation_text(doc, BASE, cid)
+        assert f'id="{cid}"' in record
+    caddy = (Path(site.__file__).parents[2] / "deploy" / "Caddyfile").read_text(encoding="utf-8")
+    rule = caddy[caddy.index("@claim_in_record {"):]
+    assert "path_regexp inrecord ^/p/([0-9]{4}\\.[0-9]+)/(C[0-9]+)$" in rule and "not file {path}.html" in rule
+    assert "redir @claim_in_record /p/{re.inrecord.1}/record#{re.inrecord.2}\n" in rule
+    assert rule.index("redir @claim_in_record") < rule.index("try_files {path} {path}.html")
+    # an address copied with the punctuation after it, as "https://entrylib.org/submit;" in a skill's text
+    punct = re.search(r"path_regexp punct (\S+)", caddy).group(1)
+    assert re.match(punct, "/submit;").group(1) == "/submit" and re.match(punct, "/p/2026.000001).").group(1) == \
+        "/p/2026.000001"
+    assert not re.match(punct, "/submit") and not re.match(punct, "/p/2026.000001@v2.txt")

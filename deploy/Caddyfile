@@ -12,6 +12,11 @@
 {$PORTAL_DOMAIN:localhost} {
 	encode zstd gzip
 
+	# An address copied out of a sentence with the punctuation after it (Google read "https://entrylib.org/submit;" in a
+	# skill's text and asked for it): the same address without it.
+	@trailing_punctuation path_regexp punct ^(/.*[^;,.)])[;,.)]+$
+	redir @trailing_punctuation {re.punct.1} 301
+
 	# One address per claimset and per principal claim (design §7.1): people get the page, programs asking for JSON get
 	# the published file (a claim: its bundle), reference managers asking for BibTeX get a claimset's entry. The .json,
 	# .txt, .bib and .ris addresses stay explicit. Each address answers the same with a slash at its end (/p/<id>/), as
@@ -127,6 +132,15 @@
 			defer
 		}
 		header /fonts/* Cache-Control "public, max-age=604800"
+		# Every claim has an address, as its citation gives it (/p/<id>/C<n>, design §7.8); a claim with no page of
+		# its own (not a principal claim) is shown there in the paper's record. Temporary (302): a later version may
+		# give the claim its own page. Before, such an address answered 404, and Google, reading the citation at the
+		# end of the claim's text file, reported each.
+		@claim_in_record {
+			path_regexp inrecord ^/p/([0-9]{4}\.[0-9]+)/(C[0-9]+)$
+			not file {path}.html
+		}
+		redir @claim_in_record /p/{re.inrecord.1}/record#{re.inrecord.2}
 		try_files {path} {path}.html {path}/index.html
 		file_server
 	}
