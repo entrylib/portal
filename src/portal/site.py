@@ -1941,6 +1941,7 @@ def write_fixed(published_dir, base_url):
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(f, dest)
     specs.write(published_dir, shell, _write)
+    specs.write_parts(published_dir, _write, base_url)     # for assistants that cannot read it whole (design §7.4)
     before = {f.name: f.read_text(encoding="utf-8") for f in (published_dir / "skills").glob("*.md")}
     cat = skills.write(published_dir, shell, _write, base_url)
     changed = [n for n, e in cat.items() if before.get(f"{n}.md") != e["text"]]

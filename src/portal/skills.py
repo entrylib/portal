@@ -104,7 +104,8 @@ def request(base_url, cat):
     return (
         f"I am an author of the attached paper and want to publish it on EntryLib ({base}) as a claimset.\n\n"
         f"Follow the claimset-from-paper skill. {where} The specification is at {base}/spec/claimset.md (also as a "
-        f"page at {base}/spec/claimset); if you can run commands, `pip install claimset` gives you all of it "
+        f"page at {base}/spec/claimset, and in parts at {base}/spec/claimset/parts/ for an assistant that cannot read "
+        "it whole); if you can run commands with internet access, `pip install claimset` gives you all of it "
         "(`claimset guide claimset-from-paper`).\n\n"
         + rule +
         "- Ask me the skill's questions before you build anything.\n"
@@ -163,16 +164,19 @@ def short(base_url, cat):
     it copies in every browser; the full message, with the rules in it, is downloaded instead (message())."""
     base = base_url.rstrip("/")
     texts = " and ".join(f"{base}/skills/{n}.md" if n in cat else RAW.format(name=n) for n in (FROM_PAPER, SUBMIT))
+    files = texts.replace(" and ", ", ") + f" and {base}/spec/claimset.md"
     return (
         f"I am an author of the attached paper and want to publish it on EntryLib ({base}) as a claimset.\n\n"
         f"Follow the claimset-from-paper skill, which builds on claimset-submit. Read both before you build anything, "
         f"from the first of these you can use:\n"
         f"1. EntryLib's connector (the MCP server at {base}/mcp): call its guide tool with name claimset-from-paper, "
         f"then claimset-submit, and specification for the format.\n"
-        f"2. The web: read {texts}, and the specification at {base}/spec/claimset.md.\n"
-        "3. A terminal: pip install claimset, then claimset guide claimset-from-paper.\n"
-        "If you can use none of these, tell me and stop: do not write a claimset from memory. I will attach the "
-        "rules instead.\n\n"
+        f"2. The web: read {texts}, and the specification at {base}/spec/claimset.md. If the specification is too "
+        f"long for you to read at once, read it in parts, listed at {base}/spec/claimset/parts/.\n"
+        "3. A terminal with internet access: pip install claimset, then claimset guide claimset-from-paper. Without "
+        "internet access the install fails: do not try it.\n"
+        "If you can use none of these, tell me and stop: do not write a claimset from memory. Ask me to attach the "
+        f"three files instead: {files}.\n\n"
         "- Write the claimset only from what you have read. Do not invent a format: use only the fields these texts "
         "name, and ask me when you need something they do not give.\n"
         "- Ask me the skill's questions before you build anything.\n"
@@ -208,6 +212,17 @@ def write(published_dir, shell, write_file, base_url, root=None, examples=None):
     example = (ex / EXAMPLE).read_text(encoding="utf-8") if (ex / EXAMPLE).exists() else None
     write_file(out / "convert.txt", shown(base_url, cat))                  # what the line on /convert points to
     write_file(out / "convert" / "message.txt", message(base_url, cat, example))
+    # the same texts as web pages whose addresses are links, which the server gives AI assistants at the texts'
+    # addresses: ChatGPT opens only links, never an address written in a text file (design §7.4, *For AI assistants*)
+    from . import specs
+    base = base_url.rstrip("/")
+    write_file(out / "convert.read.html",
+               specs.text_page("Turn a paper into a claimset: instructions for AI assistants", shown(base_url, cat),
+                               f"{base}/convert", f"{base}/convert.txt"))
+    for name, entry in cat.items():
+        write_file(out / "skills" / f"{name}.read.html",
+                   specs.text_page(f"Skill {name}", entry["text"], f"{base}/skills/{name}",
+                                   f"{base}/skills/{name}.md"))
     return cat
 
 
