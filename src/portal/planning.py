@@ -75,7 +75,7 @@ def page(shell, name, entry, cat):
             f'<p class="muted small">{_from(cat)} Changes are proposed there, with the references that support them.'
             f"</p></div>")
     head = f'<link rel="alternate" type="text/markdown" href="{text}">'
-    ai = chrome.for_ai(chrome.base_url() + text)
+    ai = chrome.for_ai(f"{chrome.base_url()}/study-planning/{name}.read")    # the text as a page with links
     return shell(entry["title"], main, head=head, ai=ai, canonical=f"/study-planning/{name}", script="/page.js",
                  description=f"EntryLib's good practice for planning a study: {entry['title']}. Defaults for the "
                              f"choices a study makes, each with its reason and references.")
@@ -167,12 +167,21 @@ def write(published_dir, shell, write_file, base_url, root=None):
     /study-planning.txt. Returns the catalogue; a package that carries no guides writes /study-planning.txt alone."""
     out = Path(published_dir) / "study-planning"
     cat = catalogue(root)
+    from . import specs
+    base = base_url.rstrip("/")
     write_file(Path(published_dir) / "study-planning.txt", short(base_url, cat))
+    # each text also as a page with its addresses as links, for assistants that open only links (design §7.4)
+    write_file(Path(published_dir) / "study-planning.read.html",
+               specs.text_page("Plan a study: instructions for AI assistants", short(base_url, cat),
+                               f"{base}/study-planning.read", f"{base}/study-planning.txt", base=base))
     if not cat["guides"]:
         return cat
     for name, entry in cat["guides"].items():
         write_file(out / f"{name}.html", page(shell, name, entry, cat))
         write_file(out / f"{name}.md", entry["text"])
+        write_file(out / f"{name}.read.html", specs.text_page(entry["title"], entry["text"],
+                                                              f"{base}/study-planning/{name}",
+                                                              f"{base}/study-planning/{name}.md", base=base))
     if cat["readme"]:
         write_file(out / "README.md", cat["readme"])
     write_file(out / "index.html", index(shell, cat))

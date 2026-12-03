@@ -144,7 +144,7 @@ def _with_for_ai(main, line):
     block. A page that has its own line keeps it."""
     if 'class="for-ai"' in main:
         return main
-    line = line or for_ai(f"{base_url()}/llms.txt")
+    line = line or for_ai(f"{base_url()}/llms.read")          # the page of /llms.txt, with its addresses as links
     if "</h1>" in main:
         return main.replace("</h1>", "</h1>" + line, 1)
     end = main.find(">") + 1 if main.startswith("<div") else 0
