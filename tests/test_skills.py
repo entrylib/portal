@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 from publishing import BASE
 
-from portal import indexer, reading, site, skills
+from portal import indexer, planning, reading, site, skills
 
 SKILL = "---\nname: {n}\ndescription: What {n} is for.\n---\n\n# The {n} skill\n\nBody of {n}.\n"
 
@@ -187,7 +187,7 @@ def test_assistants_get_the_texts_as_pages_with_links_and_the_specification_in_p
     cat = skills.catalogue()
     page = (out / "convert.read.html").read_text()
     for n in ("claimset-from-paper", "claimset-submit"):
-        assert f'<a href="{BASE}/skills/{n}.read">{BASE}/skills/{n}.md</a>' in page        # to the skill's page
+        assert f'<a href="{BASE}/skills/{n}.read">{BASE}/skills/{n}.read</a>' in page      # shown as it leads
         assert (out / "skills" / f"{n}.read.html").exists()
     assert f'<a href="{BASE}/spec/claimset/parts/">{BASE}/spec/claimset/parts/</a>' in page
     assert '<link rel="canonical" href="https://entrylib.test/convert.read">' in page and "<script" not in page
@@ -208,7 +208,7 @@ def test_assistants_get_the_texts_as_pages_with_links_and_the_specification_in_p
             assert heading in kept, heading
     folder = out / "spec" / "claimset" / "parts"
     index = (folder / "index.html").read_text()
-    assert f'<a href="{BASE}/spec/claimset/parts/8">{BASE}/spec/claimset/parts/8.md</a>' in index    # to its page
+    assert f'<a href="{BASE}/spec/claimset/parts/8">{BASE}/spec/claimset/parts/8</a>' in index    # to its page
     assert (out / "spec" / "claimset.read.html").read_text() == index          # the specification's page: its parts
     lab = (out / "spec" / "lab-record.read.html").read_text()                  # every long one, in parts
     assert f'<a href="{BASE}/spec/lab-record/parts/1">' in lab
@@ -247,3 +247,22 @@ def test_a_text_page_links_every_address_and_escapes_the_rest():
     page = specs.text_page("T", "See https://entrylib.org/spec/claimset.md; then <b>x</b> & https://a.org/x.", "c")
     assert '<a href="https://entrylib.org/spec/claimset.md">https://entrylib.org/spec/claimset.md</a>; then' in page
     assert "&lt;b&gt;x&lt;/b&gt; &amp; " in page and '<a href="https://a.org/x">https://a.org/x</a>.' in page
+
+
+def test_the_lines_people_paste_name_every_text_the_assistant_needs():
+    """ChatGPT opened the instructions a person's line gave, but none of the texts they named (3 December 2026): it
+    opens an address its person wrote, not one it found in a page. So the line to paste names them all, each a page
+    with links (design §7.4); the plan line names every guide."""
+    line = skills.line(BASE)
+    for path in ("/convert.read", "/skills/claimset-from-paper.read", "/skills/claimset-submit.read",
+                 "/spec/claimset.read"):
+        assert BASE + path in line, path
+    assert ".md" not in line and ".txt" not in line
+    convert = site.fixed_page("convert", BASE)
+    assert f'id="convert-line">{line}</p>' in convert
+    assert 'href="/spec/claimset.md" download="claimset-specification.md"' in convert   # with the message, offline
+    plan = planning.line(BASE)
+    assert plan.startswith(f"Help me plan a study before we run it, following {BASE}/study-planning.read")
+    for name in planning.catalogue()["guides"]:
+        assert f"{BASE}/study-planning/{name}.read" in plan
+    assert f'id="plan-line">{plan}</p>' in site.fixed_page("lab", BASE)

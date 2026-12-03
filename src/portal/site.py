@@ -1294,7 +1294,9 @@ def fixed_page(name, base_url):
             .replace("{versions_per_week}", limits.plural(limits.VERSIONS_PER_WEEK, "new version"))
             .replace("{how_to_read}", HOW_TO_READ)
             .replace("{convert_request}", esc(skills.shown(base_url)))
-            .replace("{plan_request}", esc(planning.short(base_url))))
+            .replace("{plan_request}", esc(planning.short(base_url)))
+            .replace("{convert_line}", esc(skills.line(base_url)))
+            .replace("{plan_line}", esc(planning.line(base_url))))
     ai = chrome.for_ai(f"{base_url}/llms.read")                    # a page with its own line keeps it
     return shell(title, _text_page(body, ai), active=active, description=description, script="/page.js")
 

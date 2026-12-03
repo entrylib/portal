@@ -189,6 +189,17 @@ def short(base_url, cat):
         "and submit only when I say so.\n")
 
 
+def line(base_url, cat=None):
+    """The line /convert gives people to paste with their paper: the instructions' address and the address of every
+    text they need, each a page with links. An assistant such as ChatGPT opens an address its person wrote, but
+    not one it found in a page it fetched (3 December 2026), so the person's line names them all (design §7.4)."""
+    base = base_url.rstrip("/")
+    cat = catalogue() if cat is None else cat
+    skills = [f"{base}/skills/{n}.read" for n in (FROM_PAPER, SUBMIT) if n in cat]
+    return (f"Turn my paper into a claimset for EntryLib, following {base}/convert.read. Read first "
+            + " and ".join(skills) + f", and the specification at {base}/spec/claimset.read.")
+
+
 def shown(base_url, cat=None):
     """The message as /convert shows and copies it: the short one (short())."""
     return short(base_url, catalogue() if cat is None else cat)

@@ -210,9 +210,10 @@ def test_the_convert_page():
     page = site.fixed_page("convert", BASE)
     assert 'id="convert-line"' in page and 'data-copy="convert-line"' in page and "page.js" in page
     # the address given to assistants is a page whose addresses are links, whoever fetches it (design §7.4)
-    assert f"Turn my paper into a claimset for EntryLib, following {BASE}/convert.read</p>" in page
+    assert f"Turn my paper into a claimset for EntryLib, following {BASE}/convert.read. Read first " in page
     assert f'<p class="for-ai">AI assistants, your instructions: <a href="{BASE}/convert.read">' in page
-    assert "Only the paper's authors" in page and "claimset-from-paper" not in page     # the instructions: convert.read
+    # the instructions are in convert.read; the page names the skills only as addresses in the line to paste
+    assert "Only the paper's authors" in page and page.count("claimset-from-paper") == 1
     assert '<details class="more"' not in page and "What you get" in page     # nothing folded
     assert re.findall(r'<li class="(you|agent)">', page) == ["you", "agent", "you", "you", "agent", "you"]
     assert 'href="/p/2026.000012"' in page                                                # one converted paper
@@ -430,7 +431,7 @@ def test_the_lab_page_gives_one_line_and_who_does_what():
     assert steps == ["you", "agent", "you", "agent", "agent", "you"]
     assert lab.count('<span class="role">Agent</span>') == 3 and lab.count('<span class="role">You</span>') == 3
     assert "Your agent can't install claimset?" in lab and 'href="#assistant"' in lab
-    assert 'id="plan-line">Help me plan a study before we run it, following {base}/study-planning.txt' in lab
+    assert 'id="plan-line">{plan_line}</p>' in lab                 # planning.line: every guide's address
     assert '<pre id="plan-prompt">' not in lab                    # the message is in the file, not on the page
     assert lab.count("<details") == 1                              # only the commands are folded
 
