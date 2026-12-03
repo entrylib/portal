@@ -1449,7 +1449,9 @@ CONSENT = ("By confirming, you state that you are the main author of this work a
 
 
 def _sign_in(path, orcid_ready):
-    return (f'<p><a class="button" href="{path}/start">Sign in with ORCID</a></p>' if orcid_ready else
+    # a form, not a link: no search engine follows it to ORCID's sign-in (design §4.2)
+    return (f'<form method="post" action="{path}/start"><button type="submit">Sign in with ORCID</button></form>'
+            if orcid_ready else
             '<p class="muted">ORCID sign-in is not available now.</p>')
 
 

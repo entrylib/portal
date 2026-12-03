@@ -95,7 +95,7 @@ def test_your_submissions_opens_after_a_sign_in(app_client):
     """Design §4.2: after an ORCID sign-in, Your submissions opens without signing in again, until signing out."""
     assert "Sign in with ORCID" in app_client.get("/submissions").text
     _, token = submit(app_client)
-    r = app_client.get("/submissions/start")
+    r = app_client.post("/submissions/start", follow_redirects=False)
     state = urllib.parse.parse_qs(urllib.parse.urlparse(r.headers["location"]).query)["state"][0]
     r = app_client.get("/consent/callback", params={"state": state, "code": GUARANTOR})
     cookie = r.headers["set-cookie"]
