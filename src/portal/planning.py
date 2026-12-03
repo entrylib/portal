@@ -110,11 +110,13 @@ def line(base_url, cat=None):
     """The line /lab gives people to paste: the instructions' address and every guide's, each a page with links,
     since an assistant such as ChatGPT opens an address its person wrote but not one it found in a page it fetched
     (design §7.4)."""
+    from .skills import IF_NOT_OPENED
     base = base_url.rstrip("/")
     cat = cat or catalogue()
-    guides = [f"{base}/study-planning/{n}.read" for n in cat["guides"]]
+    guides = [f"{name} ({base}/study-planning/{name}.read)" for name in cat["guides"]]
     return (f"Help me plan a study before we run it, following {base}/study-planning.read"
-            + (f". Its guides: {', '.join(guides)}." if guides else "."))
+            + (f". Then read the guide that fits the study: {', '.join(guides)}" if guides else "")
+            + ". " + IF_NOT_OPENED)
 
 
 def short(base_url, cat=None):

@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 from publishing import BASE
 
-from portal import indexer, planning, reading, site, skills
+from portal import indexer, planning, reading, site, skills, specs
 
 SKILL = "---\nname: {n}\ndescription: What {n} is for.\n---\n\n# The {n} skill\n\nBody of {n}.\n"
 
@@ -258,11 +258,20 @@ def test_the_lines_people_paste_name_every_text_the_assistant_needs():
                  "/spec/claimset.read"):
         assert BASE + path in line, path
     assert ".md" not in line and ".txt" not in line
+    # what each text is, where to start in the specification, and what to do when one will not open
+    assert f"the workflow ({BASE}/skills/claimset-from-paper.read)" in line
+    assert f"the writing and submission rules ({BASE}/skills/claimset-submit.read)" in line
+    assert f"the format specification ({BASE}/spec/claimset.read, a list of its parts: start with sections 1" in line
+    assert line.endswith("If you cannot open one of these, tell me which, and I will attach it.")
+    entry = specs.catalogue()["claimset"]
+    ids = [p[0] for p in specs.parts(entry["versions"][entry["current"]].read_text(encoding="utf-8"))]
+    assert {"1", "2", "3", "8", "10", "A"} <= set(ids)                  # the parts the line names exist
     convert = site.fixed_page("convert", BASE)
     assert f'id="convert-line">{line}</p>' in convert
     assert 'href="/spec/claimset.md" download="claimset-specification.md"' in convert   # with the message, offline
     plan = planning.line(BASE)
     assert plan.startswith(f"Help me plan a study before we run it, following {BASE}/study-planning.read")
+    assert plan.endswith(skills.IF_NOT_OPENED)
     for name in planning.catalogue()["guides"]:
         assert f"{BASE}/study-planning/{name}.read" in plan
     assert f'id="plan-line">{plan}</p>' in site.fixed_page("lab", BASE)
