@@ -106,6 +106,17 @@ def index(shell, cat):
                              "measures, tests and designs by kind of study.")
 
 
+def line(base_url, cat=None):
+    """The line /lab gives people to paste: the instructions' address and every guide's, each a page with links,
+    since an assistant such as ChatGPT opens an address its person wrote but not one it found in a page it fetched
+    (design §7.4)."""
+    base = base_url.rstrip("/")
+    cat = cat or catalogue()
+    guides = [f"{base}/study-planning/{n}.read" for n in cat["guides"]]
+    return (f"Help me plan a study before we run it, following {base}/study-planning.read"
+            + (f". Its guides: {', '.join(guides)}." if guides else "."))
+
+
 def short(base_url, cat=None):
     """/study-planning.txt, the instructions /lab's line points to: plan the study with me, one choice at a time,
     from the guides; where to read them, in the order an assistant can use them (EntryLib's connector, an address,
