@@ -8,7 +8,7 @@ from test_consent import GUARANTOR, submit, titled
 
 
 def sign_in_at_confirm(c, as_orcid=GUARANTOR):
-    return sign_in_at(c, "confirm", as_orcid)          # the old address leads to the same page
+    return sign_in_at(c, "submissions", as_orcid)      # /confirm is an old address of the same page
 
 
 def tickets(page):
@@ -22,9 +22,7 @@ def confirm(c, ticket, action="confirm"):
 
 
 def sign_in_at(c, page, as_orcid=GUARANTOR):
-    r = c.get(f"/{page}/start", follow_redirects=False)
-    if r.status_code == 301:                              # /confirm/start -> /submissions/start
-        r = c.get(r.headers["location"], follow_redirects=False)
+    r = c.post("/submissions/start", follow_redirects=False)     # the sign-in button of Your submissions
     assert r.status_code == 303, r.text
     state = urllib.parse.parse_qs(urllib.parse.urlparse(r.headers["location"]).query)["state"][0]
     return c.get("/consent/callback", params={"state": state, "code": as_orcid})
@@ -34,7 +32,7 @@ def test_the_page(app_client):
     r = app_client.get("/confirm", follow_redirects=False)
     assert r.status_code == 301 and r.headers["location"] == "/submissions"   # one page: Your submissions
     r = app_client.get("/confirm", follow_redirects=True)
-    assert r.status_code == 200 and "Your submissions</h1>" in r.text and 'href="/submissions/start"' in r.text
+    assert r.status_code == 200 and "Your submissions</h1>" in r.text and 'action="/submissions/start"' in r.text
     assert "confirm or cancel each" in r.text
 
 
@@ -62,7 +60,7 @@ def test_someone_else_sees_nothing(app_client):
 
 def test_a_listing_sign_in_is_used_once(app_client):
     submit(app_client)
-    r = app_client.get("/submissions/start")
+    r = app_client.post("/submissions/start", follow_redirects=False)
     state = urllib.parse.parse_qs(urllib.parse.urlparse(r.headers["location"]).query)["state"][0]
     assert app_client.get("/consent/callback", params={"state": state, "code": GUARANTOR}).status_code == 200
     assert app_client.get("/consent/callback", params={"state": state, "code": GUARANTOR}).status_code == 400
@@ -94,7 +92,7 @@ def test_the_guarantor_cancels_a_submission(app_client, settings):
 
 def test_your_submissions(app_client):
     """/submissions (design §4.2): what waits for you, what closed recently, and what you guarantee."""
-    assert 'href="/submissions/start"' in app_client.get("/submissions").text
+    assert '<form method="post" action="/submissions/start">' in app_client.get("/submissions").text
     cancelled, _ = submit(app_client)
     [ticket] = tickets(sign_in_at_confirm(app_client).text)
     confirm(app_client, ticket, "cancel")
@@ -233,3 +231,18 @@ def test_a_preview_waiting_for_its_package_leads_to_its_form():
     assert '<a class="button" href="#attach">First, attach the package</a>' in bar and "Back to submissions" in bar
     attach = html_[html_.index('<div id="attach">'):]
     assert 'action="/confirm/package"' in attach and 'name="ticket" value="T1"' in attach
+
+
+def test_no_search_engine_is_led_to_the_sign_in(app_client):
+    """Design §4.2: signing in is a form, so no link leads a crawler to ORCID's sign-in (which ORCID's robots.txt
+    refuses, and Google reported as a page blocked by robots.txt); the old addresses lead to the page instead."""
+    page = app_client.get("/submissions").text
+    assert '<form method="post" action="/submissions/start"><button type="submit">Sign in with ORCID</button>' in page
+    assert 'href="/submissions/start"' not in page and "orcid.org/oauth" not in page
+    for old in ("/confirm/start", "/submissions/start"):
+        r = app_client.get(old, follow_redirects=False)
+        assert r.status_code in (301, 303) and r.headers["location"] == "/submissions", old
+        assert r.headers["x-robots-tag"] == "noindex, nofollow"
+    assert '<meta name="robots" content="noindex">' in page
+    r = app_client.post("/submissions/start", follow_redirects=False)                  # the button
+    assert r.status_code == 303 and "state=" in r.headers["location"]

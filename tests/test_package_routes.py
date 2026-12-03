@@ -122,7 +122,7 @@ def test_the_guarantor_attaches_the_package_and_confirms(app_client, settings, t
 def test_attach_and_confirm_from_your_submissions(app_client, tmp_path):
     doc, zip_path = package_of(tmp_path)
     out, _ = submit_waiting(app_client, doc)
-    r = app_client.get("/submissions/start")
+    r = app_client.post("/submissions/start", follow_redirects=False)
     state = urllib.parse.parse_qs(urllib.parse.urlparse(r.headers["location"]).query)["state"][0]
     page = app_client.get("/consent/callback", params={"state": state, "code": GUARANTOR}).text
     assert "Attach the package to confirm" in page and 'action="/confirm/package"' in page

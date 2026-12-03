@@ -53,6 +53,8 @@ log = logging.getLogger("portal")
 #: How often pending submissions past their consent window are deleted.
 EXPIRY_INTERVAL_SECONDS = 600
 
+#: No search engine indexes a sign-in address or follows it on.
+NOINDEX = "noindex, nofollow"
 #: The upload page runs only its own script and sends only to this site; nothing submitted is rendered.
 UPLOAD_PAGE_CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; "
                    "connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
@@ -536,7 +538,8 @@ def create_app(settings=None, pool=None, run_expiry=True, orcid=None, publisher=
 
     @app.get("/confirm/start", include_in_schema=False)
     def confirm_start():
-        return RedirectResponse("/submissions/start", status_code=301)
+        """An old address of the sign-in: it leads to the sign-in page, not to ORCID (see submissions_start_page)."""
+        return RedirectResponse("/submissions", status_code=301, headers={"X-Robots-Tag": NOINDEX})
 
     @app.get("/submissions", response_class=HTMLResponse, include_in_schema=False)
     def submissions_page(request: Request):
@@ -650,6 +653,13 @@ def create_app(settings=None, pool=None, run_expiry=True, orcid=None, publisher=
         return response
 
     @app.get("/submissions/start", include_in_schema=False)
+    def submissions_start_page():
+        """The sign-in is a form (POST): a link that led to ORCID's sign-in was followed by search engines, which
+        ORCID's robots.txt then refused, and Google reported this address as a page it could not index (design
+        §4.2). A visit by address leads to the page with the button, and no search engine is asked to index it."""
+        return RedirectResponse("/submissions", status_code=303, headers={"X-Robots-Tag": NOINDEX})
+
+    @app.post("/submissions/start", include_in_schema=False)
     def submissions_start():
         if not orcid.configured:
             return _page(site.submissions_page(False), 503)
