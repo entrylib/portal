@@ -50,8 +50,8 @@ def test_read_takes_the_scores_written_with_the_files(tmp_path, monkeypatch):
     if scores.rubric is None:
         return
     doc = example()
-    doc["paper"].update(id="entrylib:2026.000042", version=2)
-    stored = {"rubric": scores.version(), "paper": {"score": 77}}
+    doc["entry"].update(id="entrylib:2026.000042", version=2)
+    stored = {"rubric": scores.version(), "claimset": {"score": 77}}
     (tmp_path / "p").mkdir()
     (tmp_path / "p" / "2026.000042@v2.score.json").write_text(json.dumps(stored))
     monkeypatch.setattr(scores, "compute", lambda conn, d: (_ for _ in ()).throw(AssertionError("computed")))

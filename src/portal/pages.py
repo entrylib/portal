@@ -47,17 +47,17 @@ def _source_box(ctx):
             f'{escape(src.get("authorship") or "")}.</p>{more}')
 
 
-def consent(ctx, start_url, status_url, attach_url=None, attached=False, scores=None, base_url="", view="paper",
+def consent(ctx, start_url, status_url, attach_url=None, attached=False, scores=None, base_url="", view="write-up",
             views=("?", "?view=record"), file_url=None):
     """The page a guarantor opens from their consent link: while it is pending, a preview of the claimset's page as it
     will be published (design §4.2), with the Confirm button in a bar that stays at the top. A submission waiting for
     its package (design §4.4) asks for it first: the Confirm button comes once it is attached."""
     state = ctx["state"]
     if state != "pending":
-        texts = {"confirmed": "You have confirmed this paper; it is being published.",
-                 "publishing": "You have confirmed this paper. It is being checked in the public registry and "
+        texts = {"confirmed": "You have confirmed this submission; it is being published as an entry.",
+                 "publishing": "You have confirmed this submission. It is being checked in the public registry and "
                                "will be published when the checks pass; the status link shows progress.",
-                 "published": f"This paper is published as {ctx.get('published')}.",
+                 "published": f"This submission is published as the entry {ctx.get('published')}.",
                  "refused": f"This submission could not be published: {ctx.get('detail') or ''}",
                  "expired": "This submission expired: it was not confirmed within 48 hours. The agent can submit "
                             "it again."}
@@ -71,7 +71,7 @@ def consent(ctx, start_url, status_url, attach_url=None, attached=False, scores=
                       f"{escape(ctx.get('correction_reason') or '')}</p>")
     expires = ctx["expires"].strftime("%d %B %Y, %H:%M UTC")
     body = f"""
-<p>An AI agent has submitted a paper to EntryLib that names you, <strong>{escape(ctx['name'] or '')}</strong>
+<p>An AI agent has submitted a claimset to EntryLib that names you, <strong>{escape(ctx['name'] or '')}</strong>
 (ORCID <code>{escape(ctx['orcid'])}</code>), as its responsible researcher (in the claimset format, its
 guarantor).</p>
 {correction}
@@ -81,11 +81,11 @@ guarantor).</p>
 <p class="muted">{ctx['n_claims']} claims · licence {escape(ctx['licence'])}</p>
 <p>Subfield: {escape(ctx.get('subfield') or '')}</p>
 {_source_box(ctx)}<p>Principal claims:</p><ul>{principal}</ul>
-<details><summary>The whole paper, as models will read it</summary><pre>{escape(ctx['reading_view'])}</pre></details>
+<details><summary>The whole claimset, as models will read it</summary><pre>{escape(ctx['reading_view'])}</pre></details>
 </div>
 <p>By confirming, you state that you are the main author of this work and the person to contact about it, that you
 answer for its research (whether the claims are true and the work was done properly), and that it may be published
-under the licence {escape(ctx['licence'])}. Once published, a paper stays: it can be corrected or retracted, and
+under the licence {escape(ctx['licence'])}. Once published, an entry stays: it can be corrected or retracted, and
 is removed only when it must be (<a href="/removal">retraction and removal</a>).</p>
 {_package_box(ctx, attach_url, attached)}
 {_confirm_button(ctx, start_url)}
@@ -95,10 +95,10 @@ expect this, ignore it: nothing is published without your confirmation.</p>
     return page("Confirm a submission", body)
 
 
-def _preview(ctx, start_url, attach_url, attached, scores, base_url, view="paper", views=("?", "?view=record"),
+def _preview(ctx, start_url, attach_url, attached, scores, base_url, view="write-up", views=("?", "?view=record"),
              actions=None, package=None, file_url=None):
-    """The pending consent page: the bar, what confirming means, and the paper as it will be published, in its paper
-    view or its record (`view`; `views`: the two addresses of the consent page that show them). `actions` and
+    """The pending consent page: the bar, what confirming means, and the claimset as it will be published, in its
+    write-up or its record (`view`; `views`: the two addresses of the consent page that show them). `actions` and
     `package`, given for a guarantor signed in (session_preview), replace the bar's button and the package form."""
     from . import site
     expires = ctx["expires"].strftime("%d %B %Y, %H:%M UTC")
@@ -107,9 +107,9 @@ def _preview(ctx, start_url, attach_url, attached, scores, base_url, view="paper
     elif ctx.get("waiting_package"):
         action = '<a class="button" href="#attach">First, attach the package</a>'
     else:
-        action = f'<a class="button" href="{escape(start_url)}">Confirm: sign in with ORCID</a>'
+        action = f'<a class="button" href="{escape(start_url)}" rel="nofollow">Confirm: sign in with ORCID</a>'
     bar = (f'<p class="preview-bar-text"><strong>Preview, not published yet.</strong> <span class="preview-more">'
-           f'This is how the paper will look once published. Nothing is published until you confirm, by '
+           f'This is how the entry will look once published. Nothing is published until you confirm, by '
            f'{escape(expires)}.</span></p>{action}')
     correction = ""
     if ctx["kind"] == "correction":
@@ -118,13 +118,13 @@ def _preview(ctx, start_url, attach_url, attached, scores, base_url, view="paper
     if package is None:
         package = _package_box(ctx, attach_url, attached)
     statement = (
-        f"<p>An AI agent has submitted this paper to EntryLib naming you, <strong>{escape(ctx['name'] or '')}"
+        f"<p>An AI agent has submitted this claimset to EntryLib naming you, <strong>{escape(ctx['name'] or '')}"
         f"</strong> (ORCID <code>{escape(ctx['orcid'])}</code>), as its responsible researcher (its guarantor). "
         f"Read it as readers will see it, below.</p>{correction}{_removals_box(ctx)}{_source_box(ctx)}"
         f"<p>By confirming, you state that this is your own research and you answer for it (whether the claims are "
         f"true and the work was done properly); that its material is open, with nothing personal or confidential; "
         f"that it may be published under the licence you chose for it, {escape(ctx['licence'])}, for good; and that "
-        f"you have read it as it will appear. Once published, a paper stays: it can be "
+        f"you have read it as it will appear. Once published, an entry stays: it can be "
         f'<a href="/removal#correcting">corrected</a> or <a href="/removal#retraction">retracted</a>, and is '
         f'<a href="/removal#removal">removed</a> only when it must be.</p>'
         + (f'<div id="attach">{package}</div>' if package else "")
@@ -132,7 +132,7 @@ def _preview(ctx, start_url, attach_url, attached, scores, base_url, view="paper
         f"submission is deleted. If you did not expect this, ignore it: nothing is published without your "
         f"confirmation.</p>")
     return site.preview_page(ctx["doc"], base_url=base_url, bar=bar, statement=statement, scores=scores, view=view,
-                             paper_href=views[0], record_href=views[1], file_url=file_url)
+                             writeup_href=views[0], record_href=views[1], file_url=file_url)
 
 
 def _removals_box(ctx):
@@ -150,7 +150,7 @@ def _removals_box(ctx):
             f"{escape(ctx['target'])}:</p><ul>{items}</ul><p>{origin}</p></div>")
 
 
-def session_preview(ctx, scores=None, base_url="", view="paper", views=("?", "?view=record"), file_url=None):
+def session_preview(ctx, scores=None, base_url="", view="write-up", views=("?", "?view=record"), file_url=None):
     """The preview Your submissions opens for a guarantor signed in (design §4.2): the consent link's page, the same
     in every part, but for its bar's buttons. The guarantor has signed in with ORCID already, so the blue one confirms
     at once, by a one-time ticket (`ctx["ticket"]`, as Your submissions' Confirm button), or for a submission waiting
@@ -173,7 +173,7 @@ def _confirm_button(ctx, start_url):
     """The Confirm button, once nothing waits: a submission waiting for its package shows the package form instead."""
     if ctx.get("waiting_package"):
         return ""
-    return f'<p><a class="button" href="{escape(start_url)}">Sign in with ORCID and confirm</a></p>'
+    return f'<p><a class="button" href="{escape(start_url)}" rel="nofollow">Sign in with ORCID and confirm</a></p>'
 
 
 def _package_box(ctx, attach_url, attached):

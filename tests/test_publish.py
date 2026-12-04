@@ -22,16 +22,16 @@ def test_publish_a_claimset_file(env):
     reg = ctx["registry"]
     doc = reg.read("2026/000/entrylib_2026.000001", 1)
     assert validate(doc, published=True).errors == []
-    p = doc["paper"]
+    p, s = doc["entry"], doc["study"]
     assert (p["id"], p["version"], p["status"], p["date"]) == (concept, 1, "active", "2026-11-04")
-    assert p["classification"]["subfield"] == "openalex:subfields/1803"
-    assert p["classification"]["topics"] == ["openalex:T10001", "openalex:T10002"]
+    assert s["classification"]["subfield"] == "openalex:subfields/1803"
+    assert s["classification"]["topics"] == ["openalex:T10001", "openalex:T10002"]
     assert all("verifiability" in c for c in doc["claims"])
     assert "entrylib_2026.000001-v1" in reg.git("tag").split()
     assert reg.read("2026/000/entrylib_2026.000001", 1, "validation.json")["classifier"] == "fake-classifier@1"
 
     out = ctx["published_dir"]
-    assert json.loads((out / "p" / "2026.000001.json").read_text())["paper"]["id"] == concept
+    assert json.loads((out / "p" / "2026.000001.json").read_text())["entry"]["id"] == concept
     assert (out / "p" / "2026.000001.txt").read_text().startswith("CLAIMSET ")
     assert (out / "p" / "2026.000001@v1.json").exists()
     versions = json.loads((out / "p" / "2026.000001" / "versions.json").read_text())
@@ -41,7 +41,7 @@ def test_publish_a_claimset_file(env):
     assert cards[0]["principal_claims"] and cards[0]["url"] == f"{BASE}/p/2026.000001.json"
 
     conn = ctx["conn"]
-    assert conn.execute("SELECT current_version, status FROM papers").fetchall() == [(1, "active")]
+    assert conn.execute("SELECT current_version, status FROM entries").fetchall() == [(1, "active")]
     n_claims = len(doc["claims"])
     assert conn.execute("SELECT count(*) FROM claims").fetchone()[0] == n_claims
 
@@ -109,34 +109,34 @@ def test_correction(env):
     doc = example()
     cid = doc["claims"][0]["id"]
     doc["claims"][0]["statement"] = doc["claims"][0]["statement"].rstrip(".") + " in every run."
-    doc["paper"]["id"] = concept
-    doc["paper"]["correction_reason"] = "The statement of the first claim omitted that it held in every run."
+    doc["entry"]["id"] = concept
+    doc["entry"]["correction_reason"] = "The statement of the first claim omitted that it held in every run."
     concept2, version = publish(write(tmp, doc, "fixed.claimset.json"), **{**ctx, "today": dt.date(2026, 11, 5)})
     assert (concept2, version) == (concept, 2)
 
     v2 = ctx["registry"].read("2026/000/entrylib_2026.000001", 2)
     assert validate(v2, published=True).errors == []
-    p = v2["paper"]
+    p = v2["entry"]
     assert (p["status"], p["previous_version"], p["date"]) == ("corrected", f"{concept}@v1", "2026-11-05")
-    assert p["status_notice"]["statement"] == doc["paper"]["correction_reason"]
+    assert p["status_notice"]["statement"] == doc["entry"]["correction_reason"]
     g = next(c for c in doc["contributors"] if "guarantor" in c.get("positions", []))
     assert p["status_notice"]["issued_by"] == f"{g['name']} (ORCID {g['orcid']})"
-    assert p["changes"] and all(ch["reason"] == doc["paper"]["correction_reason"] for ch in p["changes"])
+    assert p["changes"] and all(ch["reason"] == doc["entry"]["correction_reason"] for ch in p["changes"])
     assert any(cid in ch["path"] or "/claims/0" in ch["path"] for ch in p["changes"])
 
     out = ctx["published_dir"] / "p"
-    assert json.loads((out / "2026.000001.json").read_text())["paper"]["version"] == 2
-    assert json.loads((out / "2026.000001@v1.json").read_text())["paper"]["version"] == 1
+    assert json.loads((out / "2026.000001.json").read_text())["entry"]["version"] == 2
+    assert json.loads((out / "2026.000001@v1.json").read_text())["entry"]["version"] == 1
     versions = json.loads((out / "2026.000001" / "versions.json").read_text())
     assert [v["version"] for v in versions["versions"]] == [1, 2]
-    assert ctx["conn"].execute("SELECT current_version, status FROM papers").fetchone() == (2, "corrected")
+    assert ctx["conn"].execute("SELECT current_version, status FROM entries").fetchone() == (2, "corrected")
 
 
 def test_a_correction_must_name_a_published_claimset(env):
     ctx, tmp = env
     doc = example()
-    doc["paper"]["id"] = "entrylib:2026.000999"
-    doc["paper"]["correction_reason"] = "Something was wrong."
+    doc["entry"]["id"] = "entrylib:2026.000999"
+    doc["entry"]["correction_reason"] = "Something was wrong."
     with pytest.raises(PublishError, match="not published here"):
         publish(write(tmp, doc), **ctx)
 
@@ -146,17 +146,17 @@ def test_reindex_rebuilds_everything_from_the_registry(env):
     publish(write(tmp, example()), **ctx)
     publish(write(tmp, example(), "b.claimset.json"), **ctx)
     conn = ctx["conn"]
-    before = conn.execute("SELECT concept_id, current_version, title FROM papers ORDER BY 1").fetchall()
+    before = conn.execute("SELECT concept_id, current_version, title FROM entries ORDER BY 1").fetchall()
     index_before = (ctx["published_dir"] / "index.jsonl").read_text()
 
-    conn.execute("DELETE FROM papers")
+    conn.execute("DELETE FROM entries")
     conn.execute("DELETE FROM id_counters")
     (ctx["published_dir"] / "index.jsonl").unlink()
     (ctx["published_dir"] / "p" / "2026.000001.json").unlink()
 
     folders = reindex(conn, ctx["registry"], ctx["published_dir"], BASE)
     assert folders == ["2026/000/entrylib_2026.000001", "2026/000/entrylib_2026.000002"]
-    assert conn.execute("SELECT concept_id, current_version, title FROM papers ORDER BY 1").fetchall() == before
+    assert conn.execute("SELECT concept_id, current_version, title FROM entries ORDER BY 1").fetchall() == before
     assert (ctx["published_dir"] / "index.jsonl").read_text() == index_before
     assert (ctx["published_dir"] / "p" / "2026.000001.json").exists()
     concept, _ = publish(write(tmp, example(), "c.claimset.json"), **ctx)
@@ -170,8 +170,8 @@ def test_reindex_writes_each_claimset_once(env, monkeypatch):
     ctx, tmp = env
     concept, _ = publish(write(tmp, example()), **ctx)
     doc = example()
-    doc["paper"]["id"] = concept
-    doc["paper"]["correction_reason"] = "The statement of the first claim omitted that it held in every run."
+    doc["entry"]["id"] = concept
+    doc["entry"]["correction_reason"] = "The statement of the first claim omitted that it held in every run."
     doc["claims"][0]["statement"] += " This held in every run."
     publish(write(tmp, doc, "v2.claimset.json"), **ctx)
     publish(write(tmp, example(), "b.claimset.json"), **ctx)
@@ -206,8 +206,8 @@ def test_reindex_writes_each_claimset_once(env, monkeypatch):
 def test_classifier_input_uses_title_and_principal_claims():
     doc = example()
     inp = classifier_input(doc)
-    assert inp["title"] == doc["paper"]["title"]
-    first = doc["paper"]["contributions"][0]
+    assert inp["title"] == doc["study"]["title"]
+    first = doc["study"]["contributions"][0]
     statement = next(c["statement"] for c in doc["claims"] if c["id"] == first)
     assert statement in inp["abstract"]
 
@@ -250,7 +250,7 @@ def test_a_failed_reindex_leaves_the_index_as_it_was(env, monkeypatch):
     publish(write(tmp, example()), **ctx)
     publish(write(tmp, example(), "b.claimset.json"), **ctx)
     conn = ctx["conn"]
-    before = conn.execute("SELECT concept_id, current_version, title FROM papers ORDER BY 1").fetchall()
+    before = conn.execute("SELECT concept_id, current_version, title FROM entries ORDER BY 1").fetchall()
     claims = conn.execute("SELECT count(*) FROM claims").fetchone()
 
     from portal import indexer
@@ -264,5 +264,5 @@ def test_a_failed_reindex_leaves_the_index_as_it_was(env, monkeypatch):
     monkeypatch.setattr(indexer, "index_version", failing)
     with pytest.raises(RuntimeError):
         reindex(conn, ctx["registry"], ctx["published_dir"], BASE)
-    assert conn.execute("SELECT concept_id, current_version, title FROM papers ORDER BY 1").fetchall() == before
+    assert conn.execute("SELECT concept_id, current_version, title FROM entries ORDER BY 1").fetchall() == before
     assert conn.execute("SELECT count(*) FROM claims").fetchone() == claims

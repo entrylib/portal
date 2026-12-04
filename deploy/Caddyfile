@@ -12,6 +12,11 @@
 {$PORTAL_DOMAIN:localhost} {
 	encode zstd gzip
 
+	# An address copied out of a sentence with the punctuation after it (Google read "https://entrylib.org/submit;" in a
+	# skill's text and asked for it): the same address without it.
+	@trailing_punctuation path_regexp punct ^(/.*[^;,.)])[;,.)]+$
+	redir @trailing_punctuation {re.punct.1} 301
+
 	# One address per claimset and per principal claim (design §7.1): people get the page, programs asking for JSON get
 	# the published file (a claim: its bundle), reference managers asking for BibTeX get a claimset's entry. The .json,
 	# .txt, .bib and .ris addresses stay explicit. Each address answers the same with a slash at its end (/p/<id>/), as
@@ -72,7 +77,33 @@
 		path /convert /convert/
 		header_regexp User-Agent (?i)(ChatGPT-User|OAI-SearchBot|Claude-User|Claude-SearchBot|Perplexity-User|GoogleAgent-URLContext|Google-GeminiNotebook|Google-NotebookLM|MistralAI-User|DuckAssistBot|meta-externalfetcher|cohere-ai)
 	}
-	rewrite @assistant_convert /convert.txt
+	rewrite @assistant_convert /convert.read.html
+	# The texts the site addresses to assistants (llms.txt, the instructions of /convert and /lab, the skills, the
+	# guides, the specifications) are plain text, whose addresses are not links; ChatGPT opens only links, so it could
+	# open none of them (3 December 2026). Each has a page with its addresses as links at its `.read` address, which
+	# the site's lines for AI assistants give (specs.read_href); an assistant asking for the text by its own address
+	# gets that page too. A long specification's page is the list of its parts; the whole stays at
+	# /spec/<name>/<version>.md, which no rule rewrites.
+	@assistant_text {
+		path_regexp readtext ^/(llms|convert|study-planning)\.txt$
+		header_regexp User-Agent (?i)(ChatGPT-User|OAI-SearchBot|Claude-User|Claude-SearchBot|Perplexity-User|GoogleAgent-URLContext|Google-GeminiNotebook|Google-NotebookLM|MistralAI-User|DuckAssistBot|meta-externalfetcher|cohere-ai)
+	}
+	rewrite @assistant_text /{re.readtext.1}.read.html
+	@assistant_guide {
+		path_regexp guide ^/(skills|study-planning)/([a-z0-9-]+)\.md$
+		header_regexp User-Agent (?i)(ChatGPT-User|OAI-SearchBot|Claude-User|Claude-SearchBot|Perplexity-User|GoogleAgent-URLContext|Google-GeminiNotebook|Google-NotebookLM|MistralAI-User|DuckAssistBot|meta-externalfetcher|cohere-ai)
+	}
+	rewrite @assistant_guide /{re.guide.1}/{re.guide.2}.read.html
+	@assistant_spec_part {
+		path_regexp specpart ^/spec/([a-z][a-z/-]*)/parts/([A-Za-z0-9.-]+)\.md$
+		header_regexp User-Agent (?i)(ChatGPT-User|OAI-SearchBot|Claude-User|Claude-SearchBot|Perplexity-User|GoogleAgent-URLContext|Google-GeminiNotebook|Google-NotebookLM|MistralAI-User|DuckAssistBot|meta-externalfetcher|cohere-ai)
+	}
+	rewrite @assistant_spec_part /spec/{re.specpart.1}/parts/{re.specpart.2}.html
+	@assistant_spec {
+		path_regexp spec ^/spec/([a-z][a-z/-]*[a-z])\.md$
+		header_regexp User-Agent (?i)(ChatGPT-User|OAI-SearchBot|Claude-User|Claude-SearchBot|Perplexity-User|GoogleAgent-URLContext|Google-GeminiNotebook|Google-NotebookLM|MistralAI-User|DuckAssistBot|meta-externalfetcher|cohere-ai)
+	}
+	rewrite @assistant_spec /spec/{re.spec.1}.read.html
 	@wants_text_convert {
 		path /convert /convert/
 		header_regexp Accept ^\s*text/(plain|markdown)
@@ -100,7 +131,7 @@
 		file_server
 	}
 
-	@published path / /index.html /lab /about /agents /privacy /how-to-judge /convert /convert.txt /convert/message.txt /study-planning.txt /all /feed.xml /site.css /page.js /claimset.css /spec /spec/* /skills /skills/* /study-planning /study-planning/* /fonts/* /p/* /index.jsonl /llms.txt /robots.txt /subfields.json /sitemap.xml /.well-known/security.txt /favicon.ico /favicon.svg /apple-touch-icon.png /icon-192.png /icon-512.png /site.webmanifest /og-card.png /indexnow.txt
+	@published path / /index.html /lab /about /agents /privacy /how-to-judge /convert /convert.read /convert.txt /convert.read.html /convert/message.txt /study-planning.txt /study-planning.read /study-planning.read.html /all /feed.xml /site.css /page.js /claimset.css /spec /spec/* /skills /skills/* /study-planning /study-planning/* /fonts/* /p/* /index.jsonl /llms.txt /llms.read /llms.read.html /robots.txt /subfields.json /sitemap.xml /.well-known/security.txt /favicon.ico /favicon.svg /apple-touch-icon.png /icon-192.png /icon-512.png /site.webmanifest /og-card.png /indexnow.txt
 	handle @published {
 		root * /srv/published
 		header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
@@ -127,6 +158,15 @@
 			defer
 		}
 		header /fonts/* Cache-Control "public, max-age=604800"
+		# Every claim has an address, as its citation gives it (/p/<id>/C<n>, design §7.8); a claim with no page of
+		# its own (not a principal claim) is shown there in the paper's record. Temporary (302): a later version may
+		# give the claim its own page. Before, such an address answered 404, and Google, reading the citation at the
+		# end of the claim's text file, reported each.
+		@claim_in_record {
+			path_regexp inrecord ^/p/([0-9]{4}\.[0-9]+)/(C[0-9]+)$
+			not file {path}.html
+		}
+		redir @claim_in_record /p/{re.inrecord.1}/record#{re.inrecord.2}
 		try_files {path} {path}.html {path}/index.html
 		file_server
 	}

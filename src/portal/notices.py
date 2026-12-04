@@ -18,7 +18,7 @@ import re
 import secrets
 from dataclasses import dataclass
 
-from . import ids
+from . import ids, shape
 from .screening import screen
 
 #: Reasons, in the order the form lists them; each list ends with Other, which needs the requester's own words.
@@ -65,12 +65,12 @@ def _clean(text, limit, what):
     return text
 
 
-def _paper(conn, concept):
-    row = conn.execute("SELECT concept_id, guarantors FROM papers WHERE concept_id = %s", (concept,)).fetchone()
+def _entry(conn, concept):
+    row = conn.execute("SELECT concept_id, guarantors FROM entries WHERE concept_id = %s", (concept,)).fetchone()
     if row is None:
         if conn.execute("SELECT 1 FROM removed WHERE concept_id = %s", (concept,)).fetchone():
             raise NoticeError(f"{concept} has been removed already")
-        raise NoticeError(f"no published claimset {concept}; give its identifier, such as entrylib:2026.000001")
+        raise NoticeError(f"no entry {concept}; give its identifier, such as entrylib:2026.000001")
     return row
 
 
@@ -93,7 +93,7 @@ def request(conn, *, concept, action, reason_code, statement="", guarantor=True,
     statement = _clean(statement, MAX_STATEMENT, "the explanation")
     if reason_code == "other" and not statement:
         raise NoticeError("with Other as the reason, say why in your own words")
-    _paper(conn, concept)
+    _entry(conn, concept)
     notices = current_notice(conn, concept)
     if notices and notices["action"] == "retracted" and action == "retract":
         raise NoticeError(f"{concept} is retracted already")
@@ -138,7 +138,7 @@ def complete_signin(conn, state, orcid, name, now=None):
         if row is None:
             return Outcome("unknown", "this sign-in has expired or was already used; fill in the form again")
         rid = row[0]
-        req = conn.execute("SELECT r.concept_id, r.state, p.guarantors FROM notice_requests r LEFT JOIN papers p"
+        req = conn.execute("SELECT r.concept_id, r.state, p.guarantors FROM notice_requests r LEFT JOIN entries p"
                            " ON p.concept_id = r.concept_id WHERE r.id = %s FOR UPDATE OF r", (rid,)).fetchone()
         concept, req_state, guarantors = req
         if req_state != "signin":
@@ -200,7 +200,8 @@ def latest(notices_doc):
 
 
 def current_notice(conn, concept):
-    row = conn.execute("SELECT file->'paper'->'status_notice', file->'paper'->>'status' FROM versions v JOIN papers p"
+    row = conn.execute("SELECT COALESCE(file->'entry', file->'paper')->'status_notice',"
+                       " COALESCE(file->'entry', file->'paper')->>'status' FROM versions v JOIN entries p"
                        " ON p.concept_id = v.concept_id AND p.current_version = v.version WHERE p.concept_id = %s",
                        (concept,)).fetchone()
     if row and row[1] == "retracted":
@@ -209,7 +210,7 @@ def current_notice(conn, concept):
 
 
 def status_notice(notice):
-    """The claimset's `status_notice` (claimset spec §3.1) for a notice."""
+    """The entry's `status_notice` (claimset spec §3.1) for a notice."""
     statement = notice.get("statement") or notice.get("reason") or reason_label(notice.get("reason_code"))
     return {"date": notice["date"], "reason_code": notice["reason_code"], "statement": statement,
             "issued_by": notice["issued_by"]}
@@ -222,8 +223,9 @@ def overlay(doc, notices_doc):
     if not n or n.get("action") != "retracted":
         return doc
     out = copy.deepcopy(doc)
-    out["paper"]["status"] = "retracted"
-    out["paper"]["status_notice"] = status_notice(n)
+    _, entry = shape.writable(out)
+    entry["status"] = "retracted"
+    entry["status_notice"] = status_notice(n)
     return out
 
 
@@ -231,7 +233,7 @@ def overlay(doc, notices_doc):
 
 def _confirmed(conn):
     return conn.execute("SELECT r.id, r.concept_id, r.action, r.reason_code, r.statement, r.by_name, r.by_orcid,"
-                        " p.folder FROM notice_requests r JOIN papers p ON p.concept_id = r.concept_id"
+                        " p.folder FROM notice_requests r JOIN entries p ON p.concept_id = r.concept_id"
                         " WHERE r.state = 'confirmed' ORDER BY r.received").fetchall()
 
 
@@ -283,7 +285,7 @@ def _settle(conn, *, remote, published_dir, base_url):
     from .indexer import apply_notices
     done = []
     rows = conn.execute("SELECT r.id, r.concept_id, r.registry_pr, r.registry_branch, p.folder FROM notice_requests r"
-                        " LEFT JOIN papers p ON p.concept_id = r.concept_id WHERE r.state = 'publishing'"
+                        " LEFT JOIN entries p ON p.concept_id = r.concept_id WHERE r.state = 'publishing'"
                         " ORDER BY r.received").fetchall()
     for rid, concept, number, branch, folder in rows:
         outcome, reason = remote.settle(number, branch, f"Notice for {concept}")

@@ -1,15 +1,17 @@
 """The Read page, /read (design §7.7): what EntryLib holds, as a tree of OpenAlex domains, fields and subfields (only
-those with claimsets), and for the part chosen its claimsets or its principal claims (or all claims), filtered and
+those with entries), and for the part chosen its entries or its principal claims (or all claims), filtered and
 sorted; with a query, the search of the whole library (site.search_page). Rendered by the app, without scripts.
 
-Scores come from the rubric over each claimset's current file; they are kept in memory per version and rubric
-version. Fine while the library has hundreds of claimsets; past that, the indexer should store them.
+Scores come from the rubric over each entry's current file; they are kept in memory per version and rubric
+version. Fine while the library has hundreds of entries; past that, the indexer should store them.
 """
 
 import functools
 import json
 from dataclasses import dataclass, field
 from pathlib import Path
+
+from claimset.validate import entry_of, study_of
 
 from . import areas, ids, score_html, site
 from . import scores as score_data
@@ -51,14 +53,14 @@ def _stored(path, mtime_ns, rubric):
         held = json.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
-    return held if isinstance(held, dict) and held.get("rubric") == rubric else None
+    return held if score_data.current(held) else None
 
 
 def scores_of(doc, published_dir=None):
     """A published version's scores: those written with its files (`p/<key>@v<n>.score.json`, indexer), when they
-    are by the rubric installed; else computed, once per process. Computing them for every paper made the first
-    visit to Read after each start take seconds per paper."""
-    p = doc["paper"]
+    are by the rubric installed; else computed, once per process. Computing them for every entry made the first
+    visit to Read after each start take seconds per entry."""
+    p = entry_of(doc)
     if score_data.rubric is None:
         return None
     if published_dir is not None and p.get("version") is not None:
@@ -77,7 +79,7 @@ def scores_of(doc, published_dir=None):
 @dataclass
 class Query:
     area: str = ""
-    view: str = "claimsets"
+    view: str = "entries"
     all: bool = False
     type: str = ""
     band: str = ""
@@ -92,7 +94,7 @@ class Query:
         q = cls()
         area = str(params.get("area") or "")
         q.area = area if areas.valid(area) else ""
-        q.view = "claims" if params.get("view") == "claims" else "claimsets"
+        q.view = "claims" if params.get("view") == "claims" else "entries"
         q.all = params.get("all") in ("1", "on", "true")
         q.type = params.get("type") if params.get("type") in TYPES else ""
         q.band = params.get("band") if params.get("band") in BANDS else ""
@@ -114,7 +116,7 @@ class Query:
                   "band": self.band, "novelty": self.novelty, "planning": self.planning,
                   "sort": self.sort if self.sort != "newest" else "", "offset": ""}
         values.update({k: v for k, v in change.items()})
-        if values["view"] == "claimsets":
+        if values["view"] == "entries":
             values["view"] = ""
         parts = [f"{k}={site.esc(v)}" for k, v in values.items() if v not in ("", None, 0, "0")]
         return areas.path(area) + ("?" + "&amp;".join(parts) if parts else "")
@@ -178,7 +180,8 @@ def _filters(q):
 
 
 def _claim_item(doc, c, sc):
-    key = ids.url_key(doc["paper"]["id"])
+    entry = entry_of(doc)
+    key = ids.url_key(entry["id"])
     cid = c["id"]
     item = sc["claims"].get(cid) if sc else None
     mark = ""
@@ -193,12 +196,12 @@ def _claim_item(doc, c, sc):
         meta.append(f"novelty: {site.esc(n)}")
     return (f'<li class="result"><p class="card-top">{mark}{" · ".join(m for m in meta if m)}</p>'
             f'<p class="card-claim">{site.plain_html(c.get("statement"))}</p>'
-            f'<p class="card-who"><a href="/p/{key}#{site.esc(cid)}">{site.esc(doc["paper"].get("title"))}</a> · '
-            f'{site.esc(doc["paper"]["id"])}@v{site.esc(doc["paper"].get("version"))}</p></li>')
+            f'<p class="card-who"><a href="/p/{key}#{site.esc(cid)}">{site.esc(study_of(doc).get("title"))}</a> · '
+            f'{site.esc(entry["id"])}@v{site.esc(entry.get("version"))}</p></li>')
 
 
 def claims(docs, q, published_dir=None):
-    """The claims shown: (doc, claim, scores, score) of every current claimset in the area, filtered."""
+    """The claims shown: (doc, claim, scores, score) of every current entry in the area, filtered."""
     out = []
     for d in docs:
         if not in_area(area_of(d), q.area):
@@ -220,36 +223,36 @@ def claims(docs, q, published_dir=None):
                 continue
             out.append((d, c, sc, item["score"] if item else -1))
     if q.sort == "newest":
-        out.sort(key=lambda r: (str(r[0]["paper"].get("date")), -r[3]), reverse=True)
+        out.sort(key=lambda r: (str(entry_of(r[0]).get("date")), -r[3]), reverse=True)
     else:
-        out.sort(key=lambda r: (-r[3], str(r[0]["paper"].get("date"))), reverse=False)
+        out.sort(key=lambda r: (-r[3], str(entry_of(r[0]).get("date"))), reverse=False)
     return out
 
 
-def claimsets(docs, q, published_dir=None):
+def entries(docs, q, published_dir=None):
     out = []
     for d in docs:
         if not in_area(area_of(d), q.area):
             continue
         sc = scores_of(d, published_dir)
-        paper = sc["paper"] if sc else None
-        if q.band and (not paper or paper["band"] != q.band):
+        whole = sc["claimset"] if sc else None
+        if q.band and (not whole or whole["band"] != q.band):
             continue
-        out.append((d, paper["score"] if paper else -1))
+        out.append((d, whole["score"] if whole else -1))
     if q.sort == "newest":
-        out.sort(key=lambda r: str(r[0]["paper"].get("date")), reverse=True)
+        out.sort(key=lambda r: str(entry_of(r[0]).get("date")), reverse=True)
     else:
         out.sort(key=lambda r: -r[1])
     return [d for d, _ in out]
 
 
 def page(docs, q, base_url="", corrected=None, published_dir=None):
-    """The Read page from `docs`, the current version of every published claimset, held in memory: the reference
+    """The Read page from `docs`, the current version of every entry, held in memory: the reference
     page_from_db must give the same page as (tests/test_read.py)."""
     if q.view == "claims":
         rows = claims(docs, q, published_dir)
     else:
-        rows = claimsets(docs, q, published_dir)
+        rows = entries(docs, q, published_dir)
     area_count = sum(1 for d in docs if in_area(area_of(d), q.area))
     return _layout(q, base_url, corrected, tree_counts(docs), len(docs), len(rows),
                    rows[q.offset:q.offset + PAGE], area_count)
@@ -266,17 +269,17 @@ def _area_sql(area):
 
 def page_from_db(conn, q, base_url="", corrected=None, published_dir=None):
     """The Read page from the index (design §7.7): filters, sorts, counts and pages by the columns the indexer keeps
-    (migration 0018), and loads the files of the papers shown alone. The same page as page() on every paper's file,
+    (migration 0018), and loads the files of the entries shown alone. The same page as page() on every entry's file,
     which the app read on each visit."""
     count, total = {}, 0
-    for dom, fld, sub, n in conn.execute("SELECT domain, field, subfield, count(*) FROM papers p"
+    for dom, fld, sub, n in conn.execute("SELECT domain, field, subfield, count(*) FROM entries p"
                                          " GROUP BY 1, 2, 3").fetchall():
         total += n
         if dom:
             for key in (f"d{dom}", fld, sub):
                 count[key] = count.get(key, 0) + n
     where, args = _area_sql(q.area)
-    area_count = conn.execute(f"SELECT count(*) FROM papers p WHERE {where}", args).fetchone()[0]
+    area_count = conn.execute(f"SELECT count(*) FROM entries p WHERE {where}", args).fetchone()[0]
     if q.view == "claims":
         cond, cargs = [where, "c.listed"], list(args)
         if not q.all:
@@ -293,7 +296,7 @@ def page_from_db(conn, q, base_url="", corrected=None, published_dir=None):
             cargs.append(q.band)
         order = ("p.updated DESC, coalesce(c.score, -1) ASC" if q.sort == "newest" else
                  "coalesce(c.score, -1) DESC, p.updated ASC")
-        sql = (" FROM claims c JOIN papers p ON p.concept_id = c.concept_id AND c.version = p.current_version"
+        sql = (" FROM claims c JOIN entries p ON p.concept_id = c.concept_id AND c.version = p.current_version"
                f" WHERE {' AND '.join(cond)}")
         n_rows = conn.execute("SELECT count(*)" + sql, cargs).fetchone()[0]
         page_rows = conn.execute(f"SELECT c.concept_id, c.claim_id{sql} ORDER BY {order}, p.concept_id, c.position"
@@ -314,7 +317,7 @@ def page_from_db(conn, q, base_url="", corrected=None, published_dir=None):
             cond.append("p.band = %s")
             cargs.append(q.band)
         order = "p.updated DESC" if q.sort == "newest" else "coalesce(p.score, -1) DESC, p.updated DESC"
-        sql = f" FROM papers p WHERE {' AND '.join(cond)}"
+        sql = f" FROM entries p WHERE {' AND '.join(cond)}"
         n_rows = conn.execute("SELECT count(*)" + sql, cargs).fetchone()[0]
         page_rows = conn.execute(f"SELECT p.concept_id{sql} ORDER BY {order}, p.concept_id LIMIT %s OFFSET %s",
                                  cargs + [PAGE, q.offset]).fetchall()
@@ -324,28 +327,28 @@ def page_from_db(conn, q, base_url="", corrected=None, published_dir=None):
 
 
 def _files(conn, concepts):
-    """{concept: its current version's file} for the papers a page shows."""
+    """{concept: its current version's file} for the entries a page shows."""
     if not concepts:
         return {}
     return {c: f for c, f in conn.execute(
-        "SELECT p.concept_id, v.file FROM papers p JOIN versions v ON v.concept_id = p.concept_id"
+        "SELECT p.concept_id, v.file FROM entries p JOIN versions v ON v.concept_id = p.concept_id"
         " AND v.version = p.current_version WHERE p.concept_id = ANY(%s)", (list(set(concepts)),)).fetchall()}
 
 
 def _layout(q, base_url, corrected, count, total, n_rows, shown, area_count):
-    """The Read page: the tree (`count` per area, `total` papers), the tabs and filters, `n_rows` results of which
+    """The Read page: the tree (`count` per area, `total` entries), the tabs and filters, `n_rows` results of which
     `shown` (this page's), and the pager. Its canonical address is the area's own, without filters, so that search
     engines index one page per area."""
     tabs = "".join(f'<a href="{q.url(view=v, offset="")}"' + (' aria-current="page"' if v == q.view else "")
-                   + f">{label}</a>" for v, label in (("claimsets", "Papers"), ("claims", "Claims")))
+                   + f">{label}</a>" for v, label in (("entries", "Entries"), ("claims", "Claims")))
     if q.view == "claims":
         what = "claims" if q.all else "principal claims"
         body = (f'<ol class="results">{"".join(_claim_item(d, c, sc) for d, c, sc, _ in shown)}</ol>' if shown
                 else '<p class="muted">No claims here match.</p>')
     else:
-        what = "papers"
+        what = "entries"
         body = (f'<div class="cards">{site._cards(shown, corrected)}</div>' if shown
-                else '<p class="muted">No papers here match.</p>')
+                else '<p class="muted">No entries here match.</p>')
     more = []
     if q.offset:
         more.append(f'<a href="{q.url(offset=max(0, q.offset - PAGE))}">Previous</a>')
@@ -357,9 +360,9 @@ def _layout(q, base_url, corrected, count, total, n_rows, shown, area_count):
             f'<p class="muted">{n_rows} {what}' + (f", {q.offset + 1}–{q.offset + len(shown)}" if n_rows > PAGE
                                                   else "") + "</p>"
             f'{body}' + (f'<p class="pager">{" · ".join(more)}</p>' if more else "") + "</div></div></div>")
-    title = "Read" if not q.area else f"{area_name(q.area)}: papers and claims"
-    description = (f"{area_name(q.area)} on EntryLib: {area_count} paper{'s' if area_count != 1 else ''}, their "
-                   "claims with their support scores, each with what it rests on." if q.area else
-                   "What EntryLib holds, by field: its papers, and their claims with their support scores.")
+    title = "Read" if not q.area else f"{area_name(q.area)}: entries and claims"
+    description = (f"{area_name(q.area)} on EntryLib: {area_count} research entr{'ies' if area_count != 1 else 'y'}, "
+                   "their claims with their support scores, each with what it rests on." if q.area else
+                   "What EntryLib holds, by field: its research entries, and their claims with their support scores.")
     return site.shell(title, main, active="read", description=description,
                       canonical=base_url + areas.path(q.area) if base_url else None)

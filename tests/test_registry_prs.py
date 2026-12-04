@@ -104,7 +104,7 @@ def world(database_url, tmp_path):
     archived = []
     publisher = {"registry": registry, "store": FileStore(settings.published_dir, settings.base_url),
                  "classifier": fake_classifier, "remote": RemoteRegistry(registry, gh),
-                 "archive": lambda doc: archived.append(doc["paper"]["id"])}
+                 "archive": lambda doc: archived.append(doc["entry"]["id"])}
     pool = make_pool(database_url, min_size=1, max_size=3)
     pool.open()
     app = create_app(settings, pool=pool, run_expiry=False, orcid=FakeOrcid(), publisher=publisher)
@@ -202,8 +202,8 @@ def test_a_correction_waits_for_the_version_in_flight(world):
 
     def correction(text):
         doc = example()
-        doc["paper"]["id"] = concept
-        doc["paper"]["correction_reason"] = text
+        doc["entry"]["id"] = concept
+        doc["entry"]["correction_reason"] = text
         doc["claims"][0]["statement"] = doc["claims"][0]["statement"].rstrip(".") + f" ({text})."
         return doc
     first = submit_and_confirm(w["client"], correction("first fix"))

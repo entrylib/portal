@@ -22,7 +22,7 @@ from pathlib import Path
 
 from claimset.lab.core import verify_events
 from claimset.revision import record_folder
-from claimset.validate import validate
+from claimset.validate import entry_of, validate
 
 from .screening import SCREENING_VERSION, screen
 
@@ -134,8 +134,8 @@ def check(repo, base):
     except (OSError, ValueError) as exc:
         r.fail("files", f"not readable JSON: {exc}")
         return r
-    paper = doc.get("paper") if isinstance(doc.get("paper"), dict) else {}
-    concept = paper.get("id")
+    entry = entry_of(doc) if isinstance(doc, dict) else {}
+    concept = entry.get("id")
     r.published = f"{concept}@v{n}"
 
     # The version is where its identifier says, and is the claimset's next.
@@ -146,14 +146,14 @@ def check(repo, base):
         expected = None
     if expected and expected != folder:
         r.fail("identifier", f"the file names {concept}, whose folder is {expected}, not {folder}")
-    if paper.get("version") != n:
-        r.fail("version", f"the file says version {paper.get('version')!r}, the folder v{n}")
+    if entry.get("version") != n:
+        r.fail("version", f"the file says version {entry.get('version')!r}, the folder v{n}")
     if n == 1 and _exists_at(repo, base, folder):     # a v1 in an existing folder (another claimset's)
         r.fail("version", f"{folder} exists already; a new claimset needs a new identifier")
     if n > 1:
         if not _exists_at(repo, base, f"{folder}/v{n - 1}/claimset.json"):
             r.fail("version", f"v{n} needs v{n - 1}, which is not in the registry")
-        if paper.get("previous_version") != f"{concept}@v{n - 1}":
+        if entry.get("previous_version") != f"{concept}@v{n - 1}":
             r.fail("version", f"previous_version must be {concept}@v{n - 1}")
     if _exists_at(repo, base, f"{folder}/v{n + 1}"):
         r.fail("version", f"{folder}/v{n + 1} exists already")

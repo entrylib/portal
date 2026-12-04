@@ -1,25 +1,28 @@
 <h1>About EntryLib</h1>
-<p class="lead">EntryLib publishes research as separate claims, each with its evidence, assumptions and limits. People
-and AI can then read a paper without guessing where a finding is or how far it holds.</p>
+<p class="lead">EntryLib is the registry where studies, written in the claimset, an open standard, become accountable
+research entries: separate claims, each with its evidence, assumptions and limits, confirmed by a named researcher who
+answers for them. People and AI can then read a study without guessing where a finding is or how far it holds.
+EntryLib complements journals: it does not replace their review, and a paper published in one can have its entry
+here.</p>
 
 <div class="features">
 <div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></svg><strong>One finding per claim</strong><span>Each claim says one thing and points to what supports it.
 </span></div>
-<div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 18a8 8 0 1 1 16 0"/><path d="m12 18 4-6"/></svg><strong>Scored by public rules</strong><span>Each claim shows how well the paper's own record backs it.
+<div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 18a8 8 0 1 1 16 0"/><path d="m12 18 4-6"/></svg><strong>Scored by public rules</strong><span>Each claim shows how well the entry's own record backs it.
 </span></div>
-<div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg><strong>A person answers for it</strong><span>A named researcher confirms every paper with ORCID.
+<div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg><strong>A person answers for it</strong><span>A named researcher confirms every entry with ORCID.
 </span></div>
 </div>
 
 <section class="band">
-<h2 id="reading">How to read a paper page</h2>
-<p>Six things to know on a paper's page.</p>
+<h2 id="reading">How to read an entry's page</h2>
+<p>Six things to know on an entry's page.</p>
 {how_to_read}
-<p class="band-note">Before relying on a claim, see <a href="/how-to-judge">How to judge a paper</a>.</p>
+<p class="band-note">Before relying on a claim, see <a href="/how-to-judge">How to judge an entry</a>.</p>
 </section>
 
 <h2 id="quality">Scores</h2>
-<p><strong>Support</strong>, from 0 to 100, says how well the paper's own record backs each claim. It checks the
+<p><strong>Support</strong>, from 0 to 100, says how well the entry's own record backs each claim. It checks the
 record, not the science: it does not say a claim is true, and it is not peer review.</p>
 <div class="scale"><div class="weak">Weakly supported<span>under 60</span></div><div class="part">Partly<span>60–79</span></div><div class="well">Well<span>80–100</span></div></div>
 <p>Every claim starts at 100 and loses points for named problems, in five parts. Each part is a dot beside the claim;
@@ -31,11 +34,11 @@ click it to see why.</p>
 <li><strong>Context</strong>its scope and links to earlier work</li>
 <li><strong>Open problems</strong>limits and unchecked assumptions</li>
 </ul>
-<p>A paper's score is the mean of its principal claims (marked <em>key claim</em>). <strong>Novelty</strong> is the authors' own account (new, extends,
+<p>An entry's score is the mean of its principal claims (marked <em>key claim</em>). <strong>Novelty</strong> is the authors' own account (new, extends,
 replicates or refutes), checked against the claims already on EntryLib. The rules are public:
 <a href="https://github.com/entrylib/rubric/blob/main/RUBRIC.md">the EntryLib rubric</a>.</p>
 
-<h2>Where papers come from</h2>
+<h2>Where entries come from</h2>
 <div class="boxes">
 <div><span class="origin">Made with the lab</span><br>Written from a record kept while the research was done
 (<a href="/lab">claimset-lab</a>). The record is linked.</div>
@@ -47,15 +50,15 @@ authors answers for it.</div>
 </div>
 
 <h2>Citing, versions and corrections</h2>
-<div class="id-parts" aria-label="entrylib:2026.000001@v2#C4: the paper, its version, one claim">
-<span class="p"><code>entrylib:2026.000001</code><small>the paper</small></span><span class="v"><code>@v2</code><small>version</small></span><span class="c"><code>#C4</code><small>claim</small></span>
+<div class="id-parts" aria-label="entrylib:2026.000001@v2#C4: the entry, its version, one claim">
+<span class="p"><code>entrylib:2026.000001</code><small>the entry</small></span><span class="v"><code>@v2</code><small>version</small></span><span class="c"><code>#C4</code><small>claim</small></span>
 </div>
 <p>Cite a claim with all three, so the citation keeps pointing to the same words. A published version never changes: a
 correction is a new version, and a problem is shown in a notice at the top (<a href="/removal">retraction and
 removal</a>).</p>
 
-<h2>Who answers for a paper</h2>
-<p>Every paper has a <strong>responsible researcher</strong> (in the files, its <em>guarantor</em>), who confirms it
+<h2>Who answers for an entry</h2>
+<p>Every entry has a <strong>responsible researcher</strong> (in the files, its <em>guarantor</em>), who confirms it
 with ORCID before it is published. Nobody can publish in someone else's name, and an agent cannot publish on its own.
 See <a href="/submit#checklist">Before you confirm</a>.</p>
 
@@ -67,51 +70,55 @@ See <a href="/submit#checklist">Before you confirm</a>.</p>
 <p class="muted">Founder</p>
 <p>A statistician working on forecasting methods, author of the smooth package for R and of the book Forecasting and
 Analytics with the ADAM model, formerly at Lancaster University. Until EntryLib is a company, he runs it personally
-and decides about papers after publication, following the <a href="/removal">published policy</a>.</p>
+and decides about entries after publication, following the <a href="/removal">published policy</a>.</p>
 <p><a class="orcid orcid-verified" href="https://orcid.org/0000-0001-7826-0281">0000-0001-7826-0281</a> ·
 <a href="https://openforecast.org">openforecast.org</a></p>
 </div>
 </div>
 <div class="features two">
-<div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 21s-7-6.5-7-12a7 7 0 1 1 14 0c0 5.5-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/></svg><strong>Independent, in the UK</strong><span>Opened on 9 November 2026. In its first weeks most papers are
+<div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 21s-7-6.5-7-12a7 7 0 1 1 14 0c0 5.5-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/></svg><strong>Independent, in the UK</strong><span>Opened on 9 November 2026. In its first weeks most entries are
 guaranteed by its founder: judge them by their claims.</span></div>
 <div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M9 9.5c0-1.4 1.3-2.5 3-2.5s3 1.1 3 2.5-1.3 2-3 2.5-3 1.1-3 2.5 1.3 2.5 3 2.5 3-1.1 3-2.5M12 5v2M12 17v2"/></svg><strong>No funding yet</strong><span>Its founder pays for it. Reading, searching and publishing are
 free.</span></div>
 <div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m8 8-4 4 4 4M16 8l4 4-4 4M14 5l-4 14"/></svg><strong>Open by design</strong><span>Open licences, an open specification and tools, and this site's code
 is open source.</span></div>
-<div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9M10 13h4"/></svg><strong>If it closes, papers stay</strong><span>Every version is in the public
+<div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9M10 13h4"/></svg><strong>If it closes, entries stay</strong><span>Every version is in the public
 <a href="https://github.com/entrylib/registry">registry</a> on GitHub. Only the address entrylib.org would stop
 working: anyone can run the site again from it.
 </span></div>
 </div>
-<p class="features-note">To raise a problem with a paper or a decision: <a href="mailto:mail@entrylib.org">mail@entrylib.org</a>.
+<p class="features-note">To raise a problem with an entry or a decision: <a href="mailto:mail@entrylib.org">mail@entrylib.org</a>.
 This website was created by Claude Opus 5.5.</p>
 
 <h2>One format for every field</h2>
 <p>The core holds what every field shares: claims, evidence, assumptions, limits and terms. What one kind of work needs
-comes as an extension (today: qualitative research, literature reviews, linguistics), and a paper stays readable
+comes as an extension (today: qualitative research, literature reviews, linguistics), and an entry stays readable
 without it. See the <a href="/spec/claimset">specification</a> and <a href="/spec/extensions">extensions</a>.</p>
 
-<details class="more" id="glossary"><summary>Words used on a paper's page</summary>
+<details class="more" id="glossary"><summary>Words used on an entry's page</summary>
 <dl class="glossary">
-<dt>Claim (C1, C2…)</dt><dd>One finding of the paper, stated exactly, with the conditions it holds under.</dd>
-<dt>Principal claim</dt><dd>One of the paper's main findings, the ones it puts first.</dd>
+<dt>Claim (C1, C2…)</dt><dd>One finding of the study, stated exactly, with the conditions it holds under.</dd>
+<dt>Principal claim</dt><dd>One of the study's main findings, the ones it puts first.</dd>
 <dt>Evidence (E1, E2…)</dt><dd>What a claim rests on: a result, a table, a proof, an experiment, or a cited
 paper's finding.</dd>
 <dt>Argument (W1, W2…)</dt><dd>The reasoning that links evidence to a claim, when the link is not plain.</dd>
-<dt>Assumption (A1, A2…)</dt><dd>What must hold for a claim to follow; some are checked in the paper, some are
+<dt>Assumption (A1, A2…)</dt><dd>What must hold for a claim to follow; some are checked in the study, some are
 not.</dd>
-<dt>Definition (D1, D2…)</dt><dd>A term as the paper uses it. Underlined terms show their definitions.</dd>
+<dt>Definition (D1, D2…)</dt><dd>A term as the study uses it. Underlined terms show their definitions.</dd>
 <dt>Scope and conditions</dt><dd>Where a claim holds: a data set, a population, a range of settings.</dd>
 <dt>Limitation</dt><dd>Where the authors think a claim may not hold.</dd>
-<dt>Artefact</dt><dd>Material behind the paper: data, code, a manuscript, a figure.</dd>
-<dt>Support</dt><dd>A score from 0 to 100 for how well the paper's own record backs a claim (<a
+<dt>Artefact</dt><dd>Material behind the entry: data, code, a manuscript, a figure.</dd>
+<dt>Support</dt><dd>A score from 0 to 100 for how well the entry's own record backs a claim (<a
 href="#quality">Scores</a>).</dd>
 <dt>Evidence, Plan, Checkable, Context, Open problems</dt><dd>The five parts of a Support score, one coloured dot
 each, with the points lost in it. Click a claim's dots to see why.</dd>
-<dt>Responsible researcher</dt><dd>The person who answers for the paper; in the format and the files, its
+<dt>Responsible researcher</dt><dd>The person who answers for the entry; in the format and the files, its
 guarantor.</dd>
-<dt>Version</dt><dd>Each published state of a paper, never changed; a correction is a new version.</dd>
-<dt>Claimset</dt><dd>The open format every paper here is written in, and its file.</dd>
+<dt>Version</dt><dd>Each published state of an entry, never changed; a correction is a new version.</dd>
+<dt>Claimset</dt><dd>The open format every study here is written in, and its file before it is published.</dd>
+<dt>Entry</dt><dd>A claimset published on EntryLib: validated, versioned, given an identifier and confirmed by its
+responsible researcher.</dd>
+<dt>Write-up and Record</dt><dd>The two views of an entry's page: the write-up, to read its argument, and the
+record, to check it.</dd>
 </dl>
 </details>

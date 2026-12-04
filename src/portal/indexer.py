@@ -15,12 +15,12 @@ Static files, under the published directory:
     p/<key>.read.html, p/<key>@v<n>.read.html  the reading view as a plain web page, for AI assistants (/p/<key>.read)
     p/<key>.bib, .ris, p/<key>@v<n>.bib    citations
     img/<sha256>.<ext>                     packaged images shown on the pages (links to files/<sha256>)
-    index.jsonl                            one paper card per claimset, current versions
+    index.jsonl                            one entry card per entry, current versions
     llms.txt                               the entry point for agents (reading.llms_txt)
-    index.html, all.html, feed.xml         the home page, all claimsets and the Atom feed
+    index.html, all.html, feed.xml         the home page, all entries and the Atom feed
     lab.html, about.html, ..., spec/       the fixed pages, stylesheets, fonts and specifications (at start)
 
-Each version's claims and paper get the weighted text full-text search runs on (design §7.2).
+Each version's claims and entry get the weighted text full-text search runs on (design §7.2).
 """
 
 import contextlib
@@ -38,9 +38,10 @@ from claimset import views
 from claimset.claim import claim_bundle
 from claimset.render import render
 from claimset.revision import doc_hash
+from claimset.validate import entry_of, study_of
 from psycopg.types.json import Jsonb
 
-from . import areas, chrome, crossref, history, ids, labrecord, notices, reading, scores, site, source
+from . import areas, chrome, crossref, history, ids, labrecord, notices, reading, scores, site, source, specs
 
 log = logging.getLogger(__name__)
 
@@ -96,17 +97,17 @@ def claim_text(claim, defs):
     return " ".join(terms + _strings(claim.get("scope")))
 
 
-def paper_texts(doc):
-    """The weighted texts a paper is found by: title (A); keywords and principal claims (B); every claim and
+def entry_texts(doc):
+    """The weighted texts an entry is found by: title (A); keywords and principal claims (B); every claim and
     definition (C)."""
-    paper = doc["paper"]
+    study = study_of(doc)
     claims = {c.get("id"): c for c in doc.get("claims") or [] if isinstance(c, dict)}
-    keywords = (paper.get("classification") or {}).get("keywords") or paper.get("keywords") or []
-    principal = [plain(claims[c].get("statement")) for c in paper.get("contributions") or [] if c in claims]
+    keywords = (study.get("classification") or {}).get("keywords") or study.get("keywords") or []
+    principal = [plain(claims[c].get("statement")) for c in study.get("contributions") or [] if c in claims]
     rest = [plain(c.get("statement")) for c in claims.values()]
     rest += [f"{d.get('term', '')} {d.get('definition', '')}"
              for d in doc.get("definitions") or [] if isinstance(d, dict)]
-    return paper.get("title", ""), " ".join(_strings(keywords) + principal), " ".join(rest)
+    return study.get("title", ""), " ".join(_strings(keywords) + principal), " ".join(rest)
 
 
 def _validation(registry, folder, n):
@@ -122,30 +123,31 @@ def index_version(conn, registry, folder, n, published_dir, base_url, static=Tru
     files of a claimset are those of all its versions, so writing them at each version repeats the work."""
     raw = registry.read(folder, n)
     doc = notices.overlay(raw, registry.notices(folder))   # retracted: as readers see it (notices.py)
-    paper = doc["paper"]
-    concept = paper["id"]
+    study, entry = study_of(doc), entry_of(doc)
+    concept = entry["id"]
     key = ids.url_key(concept)
     validation = _validation(registry, folder, n)
     classifier = validation.get("classifier")
     warnings = (validation.get("submission") or {}).get("warnings") or []
     defs = {d.get("id"): d for d in doc.get("definitions") or [] if isinstance(d, dict)}
-    title, keyword_text, rest_text = paper_texts(doc)
-    paper_c = f"{title} {keyword_text}"
+    title, keyword_text, rest_text = entry_texts(doc)
+    entry_c = f"{title} {keyword_text}"
     with conn.transaction():
         conn.execute(
-            "INSERT INTO papers (concept_id, url_key, folder, current_version, title, status, first_published, updated)"
+            "INSERT INTO entries (concept_id, url_key, folder, current_version, title, status, first_published,"
+            " updated)"
             " VALUES (%s, %s, %s, %s, %s, %s, %s, %s)"
-            " ON CONFLICT (concept_id) DO UPDATE SET current_version = GREATEST(papers.current_version,"
-            " EXCLUDED.current_version), title = CASE WHEN EXCLUDED.current_version >= papers.current_version"
-            " THEN EXCLUDED.title ELSE papers.title END, status = CASE WHEN EXCLUDED.current_version >="
-            " papers.current_version THEN EXCLUDED.status ELSE papers.status END,"
-            " first_published = LEAST(papers.first_published, EXCLUDED.first_published),"
-            " updated = GREATEST(papers.updated, EXCLUDED.updated)",
-            (concept, key, folder, n, paper["title"], paper["status"], paper["date"], paper["date"]))
+            " ON CONFLICT (concept_id) DO UPDATE SET current_version = GREATEST(entries.current_version,"
+            " EXCLUDED.current_version), title = CASE WHEN EXCLUDED.current_version >= entries.current_version"
+            " THEN EXCLUDED.title ELSE entries.title END, status = CASE WHEN EXCLUDED.current_version >="
+            " entries.current_version THEN EXCLUDED.status ELSE entries.status END,"
+            " first_published = LEAST(entries.first_published, EXCLUDED.first_published),"
+            " updated = GREATEST(entries.updated, EXCLUDED.updated)",
+            (concept, key, folder, n, study["title"], entry["status"], entry["date"], entry["date"]))
         conn.execute("DELETE FROM versions WHERE concept_id = %s AND version = %s", (concept, n))
         conn.execute("INSERT INTO versions (concept_id, version, published, status, hash, file, classifier, warnings)"
                      " VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
-                     (concept, n, paper["date"], paper["status"], doc_hash(raw), Jsonb(doc), classifier,
+                     (concept, n, entry["date"], entry["status"], doc_hash(raw), Jsonb(doc), classifier,
                       Jsonb(warnings)))
         with conn.cursor() as cur:
             cur.executemany(
@@ -156,21 +158,21 @@ def index_version(conn, registry, folder, n, published_dir, base_url, static=Tru
                 [(concept, n, c["id"], c.get("role"), c.get("type"), c.get("novelty"), _is_assumption(c),
                   c.get("statement", ""), c.get("planning"),
                   sorted({s.get("kind") for s in c.get("support") or [] if isinstance(s, dict) and s.get("kind")}),
-                  i, plain(c.get("statement")), claim_text(c, defs), paper_c)
+                  i, plain(c.get("statement")), claim_text(c, defs), entry_c)
                  for i, c in enumerate(doc.get("claims") or []) if isinstance(c, dict)])
         domain, fld, sub = areas.area_of(doc)
-        conn.execute("UPDATE papers SET domain = %s, field = %s, subfield = %s WHERE concept_id = %s"
+        conn.execute("UPDATE entries SET domain = %s, field = %s, subfield = %s WHERE concept_id = %s"
                      " AND current_version = %s", (domain, fld, sub, concept, n))      # Read: 0018
         _store_scores(conn, concept, n, _stored_score(published_dir, key, n))
-        conn.execute("UPDATE claims SET is_current = (version = (SELECT current_version FROM papers"
+        conn.execute("UPDATE claims SET is_current = (version = (SELECT current_version FROM entries"
                      " WHERE concept_id = %s)) WHERE concept_id = %s", (concept, concept))   # search: 0016
-        conn.execute("UPDATE papers SET source_doi = %s WHERE concept_id = %s AND current_version = %s",
+        conn.execute("UPDATE entries SET source_doi = %s WHERE concept_id = %s AND current_version = %s",
                      (source.doi(doc), concept, n))
-        conn.execute("UPDATE papers SET licence = %s, guarantors = %s, title_key = %s,"
+        conn.execute("UPDATE entries SET licence = %s, guarantors = %s, title_key = %s,"
                      " search = setweight(to_tsvector('english', %s), 'A')"
                      " || setweight(to_tsvector('english', %s), 'B') || setweight(to_tsvector('english', %s), 'C')"
                      " WHERE concept_id = %s AND current_version = %s",
-                     (paper.get("licence"), guarantor_ids(doc), title_key(title), title, keyword_text, rest_text,
+                     (study.get("licence"), guarantor_ids(doc), title_key(title), title, keyword_text, rest_text,
                       concept, n))
     if static:
         write_static(conn, registry, folder, published_dir, base_url)
@@ -218,7 +220,7 @@ def _pages_kept(published_dir, key):
 
 
 def rewrap(published_dir, key):
-    """Wrap a claimset's pages again in the chrome that runs, from their kept parts (design §7.1): no paper is drawn.
+    """Wrap a claimset's pages again in the chrome that runs, from their kept parts (design §7.1): no entry is drawn.
     False when a page has no parts kept (written before they were), so that the caller draws it."""
     kept = _pages_kept(published_dir, key)
     if not kept:
@@ -238,17 +240,17 @@ def _stored_score(published_dir, key, n):
         held = json.loads((Path(published_dir) / "p" / f"{key}@v{n}.score.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
-    return held if isinstance(held, dict) and held.get("rubric") == scores.version() else None
+    return held if scores.current(held) else None
 
 
 def _store_scores(conn, concept, n, sc):
-    """Version n's scores in the index, for Read (design §7.7): the paper's score and band on its row while n is its
+    """Version n's scores in the index, for Read (design §7.7): the entry's score and band on its row while n is its
     current version, and each claim's, with whether Read lists it (the rubric scores every claim but assumptions;
     without a score every claim is listed)."""
-    paper = sc.get("paper") if isinstance(sc, dict) else None
-    paper = paper if isinstance(paper, dict) else {}
-    conn.execute("UPDATE papers SET score = %s, band = %s WHERE concept_id = %s AND current_version = %s",
-                 (paper.get("score"), paper.get("band"), concept, n))
+    whole = sc.get("claimset") if isinstance(sc, dict) else None
+    whole = whole if isinstance(whole, dict) else {}
+    conn.execute("UPDATE entries SET score = %s, band = %s WHERE concept_id = %s AND current_version = %s",
+                 (whole.get("score"), whole.get("band"), concept, n))
     claims = sc.get("claims") if isinstance(sc, dict) and isinstance(sc.get("claims"), dict) else None
     if claims is None:
         conn.execute("UPDATE claims SET listed = true, score = NULL, band = NULL WHERE concept_id = %s"
@@ -265,14 +267,14 @@ def _store_scores(conn, concept, n, sc):
 def _score(conn, doc, published_dir, key, n):
     """Version n's score (design §7.1): the one written when it was published, while it is by the rubric installed;
     computed (scores.compute) only when there is none or the rubric has changed. A version's file never changes (a
-    re-upload is a new version), so nothing else rescores it: not a newer claimset package, not a cited paper's new
+    re-upload is a new version), so nothing else rescores it: not a newer claimset package, not a cited entry's new
     score, not a notice. A score computed here records the claimset version it was computed with."""
     path = Path(published_dir) / "p" / f"{key}@v{n}.score.json"
     try:
         held = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         held = None
-    if isinstance(held, dict) and held.get("rubric") == scores.version():
+    if scores.current(held):
         return held
     result = scores.compute(conn, doc)
     if isinstance(result, dict):
@@ -291,7 +293,7 @@ def write_static(conn, registry, folder, published_dir, base_url, index=True, fo
     raws = {n: registry.read(folder, n) for n in versions}
     docs = {n: notices.overlay(raw, notes) for n, raw in raws.items()}
     current = docs[versions[-1]]
-    key = ids.url_key(current["paper"]["id"])
+    key = ids.url_key(entry_of(current)["id"])
     digest_file = published_dir / DIGESTS / key
     digest = inputs_digest(conn, registry, folder, docs)
     main = [f"{key}{v}.{ext}" for v in ["", *(f"@v{n}" for n in versions)] for ext in ("json", "txt", "html")]
@@ -310,11 +312,11 @@ def write_static(conn, registry, folder, published_dir, base_url, index=True, fo
         if docs[n] is not raws[n]:                       # retracted: the file with the status the platform assigned
             text = json.dumps(docs[n], indent=1, ensure_ascii=False) + "\n"
         scored[n] = _score(conn, doc, published_dir, key, n)
-        _store_scores(conn, doc["paper"]["id"], n, scored[n])    # by the rubric (design §7.6); None without it
+        _store_scores(conn, entry_of(doc)["id"], n, scored[n])    # by the rubric (design §7.6); None without it
         view = render(doc) + scores.text(scored[n]) + site.citation_note(doc, base_url)
         if scored[n] is not None:
             score_json = json.dumps(scored[n], indent=1, ensure_ascii=False) + "\n"
-            issues = scores.issues_text(scored[n], doc["paper"]["id"], n, base_url)
+            issues = scores.issues_text(scored[n], entry_of(doc)["id"], n, base_url)
             _write(p / f"{key}@v{n}.score.json", score_json)
             if issues:                                    # empty when the rubric failed to write the report
                 _write(p / f"{key}@v{n}.issues.txt", issues)
@@ -356,7 +358,7 @@ def write_static(conn, registry, folder, published_dir, base_url, index=True, fo
                 lab["view"] = f"{base_url}{made['view']}"
                 if made.get("trails"):
                     lab["trails"] = {c: f"{base_url}{u}" for c, u in made["trails"].items()}
-        pp = doc["paper"]
+        pp = entry_of(doc)
         entry = {"id": f"{pp['id']}@v{n}", "version": n, "date": pp["date"], "status": pp["status"],
                  "hash": doc_hash(raws[n]), "json": f"{base_url}/p/{key}@v{n}.json",
                  "reading_view": f"{base_url}/p/{key}@v{n}.txt",
@@ -370,7 +372,7 @@ def write_static(conn, registry, folder, published_dir, base_url, index=True, fo
         if lab:
             entry["lab_record"] = lab
         listing.append(entry)
-    head = {"id": current["paper"]["id"], "current_version": versions[-1]}
+    head = {"id": entry_of(current)["id"], "current_version": versions[-1]}
     if notes:
         head["notices"] = notes["notices"]
     _write(p / key / "versions.json", json.dumps({**head, "versions": listing}, indent=1, ensure_ascii=False) + "\n")
@@ -391,7 +393,7 @@ def write_static(conn, registry, folder, published_dir, base_url, index=True, fo
 
 
 def claimset_texts(conn, targets):
-    """{target: written reference} for the claimsets published here that a paper cites (`entrylib:2026.000008`,
+    """{target: written reference} for the entries here that a claimset cites (`entrylib:2026.000008`,
     `…@v2`, `…@v2#C33`): its guarantor as the author, the year of the cited version (the current one when none is
     named) and its title, "Svetunkov, I., 2026. Title. EntryLib.", so that the page labels it "Svetunkov (2026)"
     as it labels any reference. A claimset not published here is left out."""
@@ -402,7 +404,8 @@ def claimset_texts(conn, targets):
             continue
         concept, version = f"entrylib:{m.group(1)}", int(m.group(2)[2:]) if m.group(2) else None
         row = conn.execute(
-            "SELECT file->'paper'->>'title', file->'paper'->>'date', file->'contributors' FROM versions"
+            "SELECT COALESCE(file->'study', file->'paper')->>'title', COALESCE(file->'entry', file->'paper')->>'date',"
+            " file->'contributors' FROM versions"
             " WHERE concept_id = %s AND (%s::int IS NULL OR version = %s) ORDER BY version DESC LIMIT 1",
             (concept, version, version)).fetchone()
         if not row or not row[0]:
@@ -446,7 +449,7 @@ def write_removed(conn, notes, published_dir, base_url):
     versions = sorted({r[0] for r in rows} | set(notice.get("versions") or []))
     digests = {d for _, f in rows for d in _stored_digests(f, base_url)}
     with conn.transaction():
-        conn.execute("DELETE FROM papers WHERE concept_id = %s", (concept,))
+        conn.execute("DELETE FROM entries WHERE concept_id = %s", (concept,))
         conn.execute("INSERT INTO removed (concept_id, url_key, notice) VALUES (%s, %s, %s) ON CONFLICT (concept_id)"
                      " DO UPDATE SET notice = EXCLUDED.notice", (concept, key, Jsonb(notice)))
     conn.execute("DELETE FROM legacy_files WHERE path LIKE %s", (f"/p/{key}/%",))   # its files go with its folder
@@ -597,7 +600,7 @@ SPLIT = re.compile(r"(overview\.txt|overview\.read\.html|references\.txt|[CED]\d
 
 def write_views(directory, doc, base_url, folder, whole, score_line=None, current=False, claim_scores=None):
     """The split views of one version (claimset spec §2.3; design §7.1), in `directory`, served at `folder`, beside the
-    whole reading view at `whole`, replacing those of a version before; the overview gives the paper's score and each
+    whole reading view at `whole`, replacing those of a version before; the overview gives the entry's score and each
     claim's, a claim's file ends with how to cite it, and the overview is also written as a web page for assistants
     (overview.read.html), each ID in it a link to its file."""
     directory = Path(directory)
@@ -614,26 +617,30 @@ def write_views(directory, doc, base_url, folder, whole, score_line=None, curren
            site.overview_page(doc, written["overview.txt"], base_url, f"{folder}overview.txt", current, set(written)))
 
 
-def paper_card(doc, base_url):
+def entry_card(doc, base_url):
     """A search result card, made mechanically from the file (PLT-79)."""
-    paper = doc["paper"]
+    study, entry = study_of(doc), entry_of(doc)
     claims = {c.get("id"): c for c in doc.get("claims") or [] if isinstance(c, dict)}
-    cls = paper.get("classification") or {}
-    key = ids.url_key(paper["id"])
-    return {"id": paper["id"], "version": paper["version"], "status": paper["status"], "date": paper["date"],
-            "title": paper["title"], "url": f"{base_url}/p/{key}.json", "reading_view": f"{base_url}/p/{key}.txt",
+    cls = study.get("classification") or {}
+    key = ids.url_key(entry["id"])
+    return {"id": entry["id"], "version": entry["version"], "status": entry["status"], "date": entry["date"],
+            "title": study["title"], "url": f"{base_url}/p/{key}.json", "reading_view": f"{base_url}/p/{key}.txt",
             "principal_claims": [{"id": cid, "statement": claims[cid].get("statement", "")}
-                                 for cid in paper.get("contributions") or [] if cid in claims],
+                                 for cid in study.get("contributions") or [] if cid in claims],
             "keywords": cls.get("keywords") or [], "subfield": cls.get("subfield"), "topics": cls.get("topics") or []}
 
 
 def write_index(conn, published_dir, base_url):
-    rows = conn.execute("SELECT v.file FROM papers p JOIN versions v"
+    rows = conn.execute("SELECT v.file FROM entries p JOIN versions v"
                         " ON v.concept_id = p.concept_id AND v.version = p.current_version"
                         " ORDER BY p.first_published, p.concept_id").fetchall()
-    lines = [json.dumps(paper_card(r[0], base_url), ensure_ascii=False) for r in rows]
+    lines = [json.dumps(entry_card(r[0], base_url), ensure_ascii=False) for r in rows]
     _write(Path(published_dir) / "index.jsonl", "".join(line + "\n" for line in lines))
     _write(Path(published_dir) / "llms.txt", reading.llms_txt(base_url))
+    # and as a page with its addresses as links, the address every page's line for AI assistants gives (design §7.4)
+    _write(Path(published_dir) / "llms.read.html",
+           specs.text_page("EntryLib for AI agents", reading.llms_txt(base_url), f"{base_url}/llms.read",
+                           f"{base_url}/llms.txt", base=base_url))
     site.write_listings(published_dir, base_url, [r[0] for r in reversed(rows)], history.corrected_concepts(conn))
 
 
@@ -641,11 +648,11 @@ def reindex_rows(conn, registry, published_dir, base_url):
     """Rebuild the database index and the identifier counters from the registry alone, in one transaction: a rebuild
     that fails leaves the index as it was. No file is written."""
     with conn.transaction():
-        conn.execute("DELETE FROM papers")
+        conn.execute("DELETE FROM entries")
         conn.execute("DELETE FROM removed")
         counters = {}
         for folder in registry.folders():
-            concept = registry.read(folder, registry.versions(folder)[0])["paper"]["id"]
+            concept = entry_of(registry.read(folder, registry.versions(folder)[0]))["id"]
             if concept.startswith(ids.PREFIX):
                 year, number = ids.year_number(concept)
                 counters[year] = max(counters.get(year, 0), number)
@@ -716,7 +723,7 @@ def publishing(conn):
 
 
 #: What fills the database index (index_version and what it calls): when it changes, the index is rebuilt.
-INDEXED_BY = ("index_version", "paper_texts", "claim_text", "plain", "title_key", "guarantor_ids", "_is_assumption",
+INDEXED_BY = ("index_version", "entry_texts", "claim_text", "plain", "title_key", "guarantor_ids", "_is_assumption",
               "_store_scores", "_stored_score")
 
 
@@ -754,7 +761,7 @@ def _marker(published_dir):
 
 def rebuild_due(published_dir, version):
     """Whether something that makes the files or the index has changed since the marker was written (design §7.1):
-    the claimset package's rendering, the site's drawing of papers, the chrome, or the index's code; or there is no
+    the claimset package's rendering, the site's drawing of entries, the chrome, or the index's code; or there is no
     marker. A claimset release that changes nothing a page shows is not a reason: `version` is not compared."""
     return _marker(published_dir) != _fingerprints()
 

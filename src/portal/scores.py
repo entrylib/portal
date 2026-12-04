@@ -6,11 +6,12 @@
     text(scores)          -> the scores in plain text, for the end of the reading view
     issues_text(...)      -> every issue, for the authors' agent (rubric.report)
     version()             -> the rubric version, or None
+    current(held)         -> whether scores written earlier are by the rubric installed
 
 The rubric decides every cost and every match (rubric.assess) and writes the report (rubric.report); the portal only
-finds the candidates for the close-match check: claims of claimsets first published before this one (every published
-claimset, for one not yet submitted), by the full-text search of their statements; and, from rubric 0.5, the scores of
-the published claims a claimset cites, from the score files the portal writes for each version
+finds the candidates for the close-match check: claims of entries first published before this one (every entry, for
+a claimset not yet submitted), by the full-text search of their statements; and, from rubric 0.5, the scores of
+the entries' claims a claimset cites, from the score files the portal writes for each version
 (`p/<key>@v<n>.score.json`), read by the claimset package (claimset.score.published_scores). A claimset is scored
 before it is submitted by the same functions (`claimset score`, the MCP tool score; design §7.6).
 """
@@ -20,6 +21,7 @@ import inspect
 import re
 import sys
 
+from claimset.validate import entry_of
 from entrylib_pages.scoring import CHECK, LABELS, NAME, label  # noqa: F401 - shared with the pages
 
 
@@ -53,8 +55,16 @@ def version():
     return rubric.VERSION if rubric else None
 
 
+def current(held):
+    """Whether scores written earlier (a version's score file) are by the rubric installed. Scores that name the whole
+    claimset's score `paper`, as the rubric did before 0.9.1, are scored again: the rubric names it `claimset` from
+    then on."""
+    return (isinstance(held, dict) and held.get("rubric") == version()
+            and ("claimset" in held or not isinstance(held.get("claims"), dict)))
+
+
 def _candidates(conn, concept, statement, limit=20):
-    """Claims of claimsets first published before `concept`, closest first by full-text search."""
+    """Claims of entries first published before `concept`, closest first by full-text search."""
     if conn is None or rubric is None:
         return []
     words = sorted(rubric.stems(statement))
@@ -64,9 +74,9 @@ def _candidates(conn, concept, statement, limit=20):
     query = " | ".join(f"{w}:*" for w in words[:40])
     rows = conn.execute(
         "SELECT c.concept_id, c.claim_id, c.statement FROM claims c"
-        " JOIN papers p ON p.concept_id = c.concept_id AND p.current_version = c.version"
+        " JOIN entries p ON p.concept_id = c.concept_id AND p.current_version = c.version"
         " WHERE c.concept_id IS DISTINCT FROM %s AND NOT c.is_assumption"
-        " AND p.first_published < (SELECT COALESCE(MIN(first_published), 'infinity'::date) FROM papers"
+        " AND p.first_published < (SELECT COALESCE(MIN(first_published), 'infinity'::date) FROM entries"
         "                          WHERE concept_id = %s)"
         " AND c.search @@ to_tsquery('english', %s)"
         " ORDER BY ts_rank(c.search, to_tsquery('english', %s)) DESC LIMIT %s",
@@ -144,39 +154,39 @@ def compute(conn, doc):
     the rubric."""
     if rubric is None:
         return None
-    paper = doc.get("paper") or {}
+    entry = entry_of(doc)
     try:
         # a savepoint: a failed query of the close-match check must not abort the caller's transaction
         with conn.transaction() if conn is not None else contextlib.nullcontext():
-            result = _with_warnings(rubric.assess, doc, finder(conn, paper.get("id")))
+            result = _with_warnings(rubric.assess, doc, finder(conn, entry.get("id")))
         result["note"] = NOTE.format(v=result["rubric"])
     except Exception as exc:  # noqa: BLE001 - the rubric's failure leaves the scores out, nothing else
-        rubric_error(f"scoring {paper.get('id') or 'a claimset'}@v{paper.get('version', '?')} (rubric {version()})",
+        rubric_error(f"scoring {entry.get('id') or 'a claimset'}@v{entry.get('version', '?')} (rubric {version()})",
                      f"{type(exc).__name__}: {exc}")
         return None
     return result
 
 
-def paper_score(doc):
-    """The paper's Support score for a list card, or None without the rubric or when it fails."""
+def entry_score(doc):
+    """The entry's Support score for a list card, or None without the rubric or when it fails."""
     if rubric is None:
         return None
     try:
-        return _with_warnings(rubric.score, doc)["paper"]
+        return _with_warnings(rubric.score, doc)["claimset"]
     except Exception as exc:  # noqa: BLE001 - the rubric's failure leaves the score out, nothing else
-        rubric_error(f"scoring {(doc.get('paper') or {}).get('id')} for a list (rubric {version()})",
+        rubric_error(f"scoring {entry_of(doc).get('id')} for a list (rubric {version()})",
                      f"{type(exc).__name__}: {exc}")
         return None
 
 
-def paper_basis(paper):
-    """How the paper's score was made, in words: the mean of its principal claims (rubric 0.3), or, under an earlier
-    rubric, its lowest principal claim's."""
-    if "lowest_score" in paper:
-        n = len(paper.get("principal") or [])
-        return (f"the mean of its {n} principal claim{'s' if n != 1 else ''}; the lowest is {paper['lowest']} at "
-                f"{paper['lowest_score']}")
-    return f"the score of its lowest principal claim, {paper['lowest']}"
+def score_basis(whole):
+    """How the whole claimset's score was made, in words: the mean of its principal claims (rubric 0.3), or, under an
+    earlier rubric, its lowest principal claim's."""
+    if "lowest_score" in whole:
+        n = len(whole.get("principal") or [])
+        return (f"the mean of its {n} principal claim{'s' if n != 1 else ''}; the lowest is {whole['lowest']} at "
+                f"{whole['lowest_score']}")
+    return f"the score of its lowest principal claim, {whole['lowest']}"
 
 
 def report(scores, top=0):
@@ -192,13 +202,13 @@ def text(scores):
     if not scores:
         return ""
     out = ["", "SCORES", scores["note"]]
-    paper = scores.get("paper")
-    if paper:
-        out.append(f"{NAME} of the paper: {paper['score']} ({paper['band']}), {paper_basis(paper)}.")
+    whole = scores.get("claimset")
+    if whole:
+        out.append(f"{NAME} of the entry: {whole['score']} ({whole['band']}), {score_basis(whole)}.")
     for cid, c in scores["claims"].items():
         n = label(scores["novelty"].get(cid))
         out.append(f"{cid}: {NAME} {c['score']} ({c['band']})" + (f"; novelty: {n}" if n else ""))
-    problems = paper["problems"] if paper else []
+    problems = whole["problems"] if whole else []
     if problems:
         out.append("Open problems in the principal claims and what they rest on:")
         for pid in problems:
@@ -210,9 +220,9 @@ def text(scores):
 
 
 def line(scores):
-    """The paper's score in a few words, for the first line of its overview (claimset spec §2.3, split views)."""
-    paper = (scores or {}).get("paper")
-    return f"{NAME} {paper['score']}/100 ({paper['band']})" if paper else None
+    """The entry's score in a few words, for the first line of its overview (claimset spec §2.3, split views)."""
+    whole = (scores or {}).get("claimset")
+    return f"{NAME} {whole['score']}/100 ({whole['band']})" if whole else None
 
 
 def claim_lines(scores):
@@ -251,10 +261,11 @@ class ScoreError(Exception):
 
 
 def score_file(conn, path, published_dir):
-    """The scores the claimset at `path` (a JSON file or a package) would have once published (design §7.6): the
-    rubric's assessment with the close-match check against the claims published here, the claims it cites that are
-    published here scored by their scores here, and `report`, plain text for the author's human. A file with errors is
-    not scored (`valid` false, `errors`). Nothing is kept. Shared by the MCP tool score and POST /api/score."""
+    """The scores the claimset at `path` (a JSON file or a package) would have as an entry (design §7.6): the
+    rubric's assessment with the close-match check against the claims of the entries here, the claims it cites that
+    are entries' claims here scored by their scores here, and `report`, plain text for the author's human. A file
+    with errors is not scored (`valid` false, `errors`). Nothing is kept. Shared by the MCP tool score and
+    POST /api/score."""
     from claimset import score as claimset_score
     try:
         find = finder(conn, None)

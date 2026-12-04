@@ -1,8 +1,8 @@
 """The site's chrome (design §7.1): the head of every page, its header and footer, and the addresses of its
 stylesheets and scripts, with the shell that wraps a page's content in them.
 
-It is kept apart from what draws a paper (site, page, paper, score_html) so that each has its own fingerprint: a
-change here re-wraps the stored content of every page (Page.args, indexer.rewrap) without drawing any paper again.
+It is kept apart from what draws an entry (site, page, writeup, score_html) so that each has its own fingerprint: a
+change here re-wraps the stored content of every page (Page.args, indexer.rewrap) without drawing any entry again.
 """
 
 import functools
@@ -14,6 +14,8 @@ from importlib import resources
 from . import page as pageview
 
 SITE = "EntryLib"
+#: The home page's title (design §7.4, *Home page*): in the browser's tab and in link previews.
+HOME_TITLE = "EntryLib: Citable Research Entries for AI"
 CONTACT = "mail@entrylib.org"
 SOURCE_CODE = "https://github.com/entrylib/portal"
 CLAIMSET_REPO = "https://github.com/entrylib/claimset"
@@ -26,9 +28,9 @@ FEED_ENTRIES = 30
 NAV = [("/read", "Read", "read"), ("/lab", "Lab", "lab"), ("/agents", "AI connector", "agents"),
        ("/about", "About", "about")]
 #: The header's Publish menu (design §7.4): everything an author needs, under one button.
-PUBLISH = [("/submit", "Publish a paper", "Submit a paper your AI agent has prepared", "submit"),
+PUBLISH = [("/submit", "Publish a study", "Submit the claimset your AI agent has prepared", "submit"),
            ("/convert", "Convert your paper", "Turn a paper you have already written into one", "convert"),
-           ("/submissions", "Your submissions", "Papers waiting for your confirmation", "submissions")]
+           ("/submissions", "Your submissions", "Submissions awaiting your confirmation", "submissions")]
 BUTTON = ' class="button"'
 CARET = ('<svg class="caret" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" focusable="false">'
          '<path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>')
@@ -60,7 +62,7 @@ def esc(x):
     return html.escape("" if x is None else str(x), quote=True)
 
 
-#: The site's assets the paper's pages share with `claimset preview`: they are the entrylib-pages package's.
+#: The site's assets an entry's pages share with `claimset preview`: they are the entrylib-pages package's.
 PAGES_ASSETS = ("site.css", "page.js")
 
 
@@ -144,7 +146,7 @@ def _with_for_ai(main, line):
     block. A page that has its own line keeps it."""
     if 'class="for-ai"' in main:
         return main
-    line = line or for_ai(f"{base_url()}/llms.txt")
+    line = line or for_ai(f"{base_url()}/llms.read")          # the page of /llms.txt, with its addresses as links
     if "</h1>" in main:
         return main.replace("</h1>", "</h1>" + line, 1)
     end = main.find(">") + 1 if main.startswith("<div") else 0
@@ -154,7 +156,7 @@ def _with_for_ai(main, line):
 def shell(title, main, *, active=None, description="", head="", canonical=None, script=None, ai=None):
     """A whole page: head, site header, `main` (HTML), footer. A Page, which keeps its arguments. `ai`: the page's
     own line for AI assistants (for_ai()); without it, a page that has none points to /llms.txt."""
-    full = title if title == SITE else f"{title} · {SITE}"
+    full = title if title in (SITE, HOME_TITLE) else f"{title} · {SITE}"
     meta = f'<meta name="description" content="{esc(description)}">' if description else ""
     canon = f'<link rel="canonical" href="{esc(canonical)}">' if canonical else ""
     page = Page("<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">"

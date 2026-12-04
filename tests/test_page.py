@@ -18,7 +18,9 @@ EXAMPLES = Path(str(resources.files("claimset") / "data" / "examples"))
 
 
 def example(name="submission-native.json"):
-    return json.loads((EXAMPLES / name).read_text(encoding="utf-8"))
+    doc = json.loads((EXAMPLES / name).read_text(encoding="utf-8"))
+    doc.setdefault("entry", {})
+    return doc
 
 
 def claim(cid, role="principal", typ="descriptive", kind="argument", statement=None, **extra):
@@ -53,7 +55,7 @@ class TestWholeFiles(unittest.TestCase):
 class TestEscaping(unittest.TestCase):
     def test_submitted_text_is_never_markup(self):
         doc = example()
-        doc["paper"]["title"] = "<script>alert(1)</script>"
+        doc["study"]["title"] = "<script>alert(1)</script>"
         doc["claims"][2]["statement"] = 'Rises <img src=x onerror="alert(1)"> and [[D1:<b>term</b>]].'
         doc["definitions"][0]["definition"] = '"><script>bad()</script>'
         page = H.render_html(doc)
@@ -80,7 +82,7 @@ class TestLights(unittest.TestCase):
              "support": [{"kind": "assumption"}], "assumption_category": "statistical", "verifiability": "not_applicable"}]}
 
     def test_each_light(self):
-        P = H._Paper(self.doc)
+        P = H._Claimset(self.doc)
         self.assertEqual([P.light(c) for c in P.claims], ["green", "amber", "amber", "red", None])
         parts = H.render_parts(self.doc)
         self.assertEqual(parts["lights"], {"green": 1, "amber": 2, "red": 1})
@@ -130,7 +132,7 @@ class TestBrief(unittest.TestCase):
 
 class TestTermsReferencesMaths(unittest.TestCase):
     def test_terms_link_to_definitions(self):
-        P = H._Paper({"paper": {}, "definitions": [{"id": "D1", "kind": "method", "term": "CES",
+        P = H._Claimset({"paper": {}, "definitions": [{"id": "D1", "kind": "method", "term": "CES",
                                                      "definition": "Complex exponential smoothing. More."}]})
         self.assertEqual(P.text("[[D1:CES]] and [[D9:other]]"),
                          '<a class="term" href="#D1" title="CES: Complex exponential smoothing.">CES</a> and other')
@@ -139,7 +141,7 @@ class TestTermsReferencesMaths(unittest.TestCase):
         d = {"id": "D4", "kind": "concept", "term": "block matrices", "definition": "The blocks of $W$.",
              "tables": [{"description": "Blocks by restriction", "columns": ["Restriction", "$W$"],
                          "rows": [["Individual level", "$W_1 = I_n$"], ["Common level", "$W_1 = 1_n$"]]}]}
-        P = H._Paper({"paper": {}, "definitions": [d]})
+        P = H._Claimset({"paper": {}, "definitions": [d]})
         html = H._definition(P, d)
         self.assertIn('<div class="cs-table cs-def-table"><table><caption>Blocks by restriction</caption>', html)
         self.assertEqual(html.count("<tr>"), 3)
@@ -154,7 +156,7 @@ class TestTermsReferencesMaths(unittest.TestCase):
                 {"id": "B3", "id_type": "reference", "target": "Petropoulos, F., & Svetunkov, I. (2020). A simple combination."},
                 {"id": "B4", "id_type": "reference", "target": "Kolassa, S. (2011). Another. IJF."},
                 {"id": "B5", "id_type": "doi", "target": "10.1002/nav.22074"}]
-        P = H._Paper({"paper": {}, "references": refs})
+        P = H._Claimset({"paper": {}, "references": refs})
         self.assertEqual(P.labels, {"B1": "Hyndman et al. (2008)", "B2": "Kolassa (2011a)",
                                     "B3": "Petropoulos and Svetunkov (2020)", "B4": "Kolassa (2011b)",
                                     "B5": "doi:10.1002/nav.22074"})
@@ -171,7 +173,7 @@ class TestTermsReferencesMaths(unittest.TestCase):
         doc = example()
         doc["references"] = [{"id": "B1", "target": "Smith, J. (2020). A paper.", "id_type": "reference"}]
         cid = doc["claims"][0]["id"]
-        P = H._Paper(doc)
+        P = H._Claimset(doc)
         out = P.text(f"Given {cid}, as in [[B1:Smith (2020)]]; C999, $C1$, `C1()` and https://x.org/{cid} stay.\n\nNext.")
         self.assertIn(f'<a class="cs-ref-id" href="#{cid}">{cid}</a>', out)          # an item named by its ID
         self.assertIn('<a class="ref" href="#B1" title="Smith (2020)">Smith (2020)</a>', out)   # a citation marker
@@ -193,10 +195,10 @@ class TestTermsReferencesMaths(unittest.TestCase):
 
     def test_formulas_in_values_and_where_a_correction_stands(self):
         doc = example()
-        P = H._Paper(doc)
+        P = H._Claimset(doc)
         self.assertIn("<math>", P.term("real part $\\alpha_0$"))                      # a condition's value
         self.assertIn("<math>", P.conditions({"part": "real part $\\alpha_0$"}))
-        doc["paper"]["published_as"] = {"id_type": "doi", "id": "10.1000/x", "corrections": [
+        doc["study"]["published_as"] = {"id_type": "doi", "id": "10.1000/x", "corrections": [
             {"kind": "misprint", "field": f"{doc['claims'][0]['id']}.statement", "where": "Table 1, column $s_h^2$",
              "printed": "$s_h$", "recorded": "$s_h^2$", "reason": "A square."}]}
         body = H.render_parts(doc)["body"]
@@ -213,7 +215,7 @@ class TestTermsReferencesMaths(unittest.TestCase):
         self.assertNotIn("$\\hat{\\sigma}^2$", body)
 
     def test_a_fenced_block_is_a_block(self):
-        P = H._Paper({"paper": {}})
+        P = H._Claimset({"paper": {}})
         out = P.text("Run:\n```r\nfit <- adam(y, h = 12)\nif (a != b) x <- 1\n```\nthen `es()` inline.")
         self.assertIn('<code class="cs-code cs-code-block language-r">fit &lt;- adam(y, h = 12)\n'
                       'if (a != b) x &lt;- 1</code>', out)               # its lines kept, its language a class
@@ -225,7 +227,7 @@ class TestTermsReferencesMaths(unittest.TestCase):
         self.assertIn(".cs-code-block {", page_css.CSS)
 
     def test_maths_and_code(self):
-        P = H._Paper({"paper": {}})
+        P = H._Claimset({"paper": {}})
         out = P.text("when $\\alpha_1 < 1$ holds, `adam(y, model = \"ANN\")` fits $x")
         self.assertIn("<math><semantics><mrow><msub><mi>α</mi><mn>1</mn></msub><mo>&lt;</mo><mn>1</mn></mrow>", out)
         self.assertIn('<code class="cs-code">adam(y, model = &quot;ANN&quot;)</code>', out)
@@ -257,7 +259,7 @@ class TestTermsReferencesMaths(unittest.TestCase):
         written = {"10.1/a": "Svetunkov, I., & Petropoulos, F. (2018). Old dog, new tricks. IJPR.",
                    "10.1/b": "Svetunkov, I., & Petropoulos, F. (2018). Another. IJF."}
         parts = H.render_parts(doc, ref_text=lambda b: written.get(b["target"]))
-        P = H._Paper(doc, ref_text=lambda b: written.get(b["target"]))
+        P = H._Claimset(doc, ref_text=lambda b: written.get(b["target"]))
         self.assertEqual(P.labels, {"B1": "Svetunkov and Petropoulos (2018a)", "B2": "Svetunkov and Petropoulos (2018b)",
                                     "B3": "doi:10.1/unknown"})
         self.assertIn("Old dog, new tricks. IJPR.", parts["body"])
@@ -280,7 +282,7 @@ class TestTermsReferencesMaths(unittest.TestCase):
 
         def ref_text(b):
             return written.get(b["target"])
-        P = H._Paper(doc, ref_text=ref_text)
+        P = H._Claimset(doc, ref_text=ref_text)
         # one claimset, one label, each claim named after it; a second claimset of the same year takes the next letter
         self.assertEqual(P.labels["B2"], "Svetunkov (2026a), C33")
         self.assertEqual(P.labels["B4"], "Svetunkov (2026a), C6")
@@ -307,13 +309,13 @@ class TestTermsReferencesMaths(unittest.TestCase):
                      "B2": "Hyndman, R.J., Koehler, A.B., 2006. A second look. IJF 22, 700–710."}
         both = {"paper": {}, "claims": [], "references": [{"id": k, "id_type": "doi", "target": f"10.1/{k}"}
                                                           for k in classical]}
-        listed = H._Paper(both, ref_text=lambda r: classical[r["id"]])
+        listed = H._Claimset(both, ref_text=lambda r: classical[r["id"]])
         self.assertEqual(listed.labels, {"B1": "Hyndman and Koehler (2006a)", "B2": "Hyndman and Koehler (2006b)"})
         shown = H.render_parts(both, ref_text=lambda r: classical[r["id"]])["body"]
         self.assertIn("Hyndman, R.J., Koehler, A.B., 2006a. Another look.", shown)
         self.assertIn("Koehler, A.B., 2006b. A second look. IJF 22, 700–710. "
                       '<a href="https://doi.org/10.1/B2">https://doi.org/10.1/B2</a>', shown)
-        alone = H._Paper({"paper": {}, "claims": [], "references": doc["references"][1:2]}, ref_text=ref_text)
+        alone = H._Claimset({"paper": {}, "claims": [], "references": doc["references"][1:2]}, ref_text=ref_text)
         self.assertEqual(alone.labels["B2"], "Svetunkov (2026), C33")          # no letter without a second work
 
 
@@ -463,7 +465,7 @@ class TestPlannedEstimates(unittest.TestCase):
                             "lab_plan": "PL3", "not_obtained": ["u"], "flags": ["diagnostic_missing"]})
         doc["claims"].append(c)
         body = H.render_parts(doc)["body"]
-        self.assertIn("planned estimate", body)
+        self.assertRegex(body, r'id="C9"><p class="cs-claim-meta">.*?pv-plan-plan[^>]*>Planned<')  # its plan tag
         self.assertIn("lab plan PL3, planned 12 November 2026", body)
         self.assertIn("Not obtained:</span> u", body)
         self.assertIn("a run left out a check the plan required", body)
@@ -531,7 +533,7 @@ class TestOriginAndHeader(unittest.TestCase):
         self.assertEqual(H.render_parts(example())["origin"], "native")
         self.assertEqual(H.render_parts(example("submission-from-lab.json"))["origin"], "lab")
         conv = copy.deepcopy(example())
-        conv["paper"]["converted_from"] = {"source_id": "10.1/x", "source_authors": [{"name": "A. B", "orcid": None}]}
+        conv["study"]["converted_from"] = {"source_id": "10.1/x", "source_authors": [{"name": "A. B", "orcid": None}]}
         parts = H.render_parts(conv)
         self.assertEqual(parts["origin"], "converted")
         self.assertEqual(H.origin(conv), "converted")
@@ -560,10 +562,10 @@ class TestCorrections(unittest.TestCase):
                    {"kind": "misprint", "field": f"{did}.definition", "where": "Equation (4)",
                     "printed": "a <b>sum</b>", "recorded": "a squared sum", "reason": "the sum is of squares"}]
         if where == "published":
-            d["paper"]["published_as"] = {"id_type": "doi", "id": "10.1002/nav.22074", "corrections": entries}
+            d["study"]["published_as"] = {"id_type": "doi", "id": "10.1002/nav.22074", "corrections": entries}
         else:
-            d["paper"]["origin"] = "converted"
-            d["paper"]["converted_from"] = {"source_id": "10.1/x", "corrections": [
+            d["study"]["origin"] = "converted"
+            d["study"]["converted_from"] = {"source_id": "10.1/x", "corrections": [
                 {k: v for k, v in e.items() if k not in ("kind", "found_by")} for e in entries]}
         return d, cid, did
 
@@ -587,7 +589,7 @@ class TestCorrections(unittest.TestCase):
         """The header names each place, and a corrected object's "Why" links to its correction, which page.js opens in
         a pop-up; the paper view and a claim's page hold the corrections for it, not as a section."""
         d, cid, did = self.doc()
-        d["paper"]["published_as"]["corrections"].append(dict(d["paper"]["published_as"]["corrections"][1]))
+        d["study"]["published_as"]["corrections"].append(dict(d["study"]["published_as"]["corrections"][1]))
         parts = H.render_parts(d)
         self.assertIn(f'in 3 places: <a href="#corr-1">{cid}</a>, <a href="#corr-2">{did} (1)</a>, '
                       f'<a href="#corr-3">{did} (2)</a>.', parts["header"])
@@ -597,14 +599,15 @@ class TestCorrections(unittest.TestCase):
         for n in (1, 2, 3):
             self.assertIn(f'id="corr-{n}" data-name="Correction {n}"', parts["blocks"]["corrections"])
         from portal import site
-        d["paper"].update({"id": "entrylib:2026.000001", "version": 1})
-        page = site.paper_page(d, base_url="https://entrylib.test", listing=[{"version": 1}])
+        d.setdefault("entry", {}).update({"id": "entrylib:2026.000001", "version": 1})
+        page = site.writeup_page(d, base_url="https://entrylib.test", listing=[{"version": 1}])
         self.assertIn('<div class="cs-popup-only" hidden><section class="cs-section" id="corrections">', page)
         self.assertNotIn('href="#corrections"', page)                         # not in the paper view's contents
-        self.assertIn('<a href="#corr-1">Why</a>', page.split("cs-popup-only", 1)[0])     # under the claim, in view
-        principal = d["paper"]["contributions"][0]                         # a claim the paper view draws itself
-        d["paper"]["published_as"]["corrections"][0]["field"] = f"{principal}.statement"
-        page = site.paper_page(d, base_url="https://entrylib.test", listing=[{"version": 1}])
+        held = '<div class="cs-popup-only" hidden><section class="cs-section" id="corrections">'
+        self.assertIn('<a href="#corr-1">Why</a>', page.split(held, 1)[0])                # under the claim, in view
+        principal = d["study"]["contributions"][0]                         # a claim the paper view draws itself
+        d["study"]["published_as"]["corrections"][0]["field"] = f"{principal}.statement"
+        page = site.writeup_page(d, base_url="https://entrylib.test", listing=[{"version": 1}])
         claim = page.split(f'<article class="pv-claim" id="{principal}"', 1)[1].split("</article>", 1)[0]
         self.assertIn("Corrected from the published paper", claim)
         self.assertIn('<a href="#corr-1">Why</a>', claim)

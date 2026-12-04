@@ -24,7 +24,7 @@ def test_claimset_page(env):
     page = (out / "p" / f"{KEY}.html").read_text()                     # people get the paper view (design §7.4),
     record = (out / "p" / KEY / "record.html").read_text()             # and the record beside it,
     assert record == (out / "p" / f"{KEY}@v1.html").read_text()        # which is what a version's page is
-    assert 'data-view="paper"' in page and 'data-view="paper"' not in record
+    assert 'data-view="write-up"' in page and 'data-view="write-up"' not in record
     assert page.count("<script src=") == 1 and page.count("<script") == 2          # the script, and JSON-LD data
     assert 'src="/page.js?v=' in page and 'class="cs-page entry"' in page
     assert 'href="/site.css?v=' in page and 'href="/claimset.css?v=' in page
@@ -42,8 +42,8 @@ def test_listings_and_feed(env):
     ctx, concept = published(env)
     out = ctx["published_dir"]
     home = (out / "index.html").read_text()
-    assert "Research papers you can check claim by claim" in home and f'href="/p/{KEY}"' in home
-    assert "an open library of research papers written for people and AI" in home
+    assert "Research you can check claim by claim" in home and f'href="/p/{KEY}"' in home
+    assert "the registry of research written for people and AI" in home
     assert 'action="/read"' in home and "Recently published" in home
     assert f'href="/p/{KEY}"' in (out / "all.html").read_text()
     sitemap = (out / "sitemap.xml").read_text()
@@ -89,7 +89,7 @@ def test_pages_are_rebuilt_when_the_site_changes(env, monkeypatch):
 
 def test_submitted_text_is_escaped(env):
     doc = example()
-    doc["paper"]["title"] = 'M <img src=x onerror="alert(1)"> & co'
+    doc["study"]["title"] = 'M <img src=x onerror="alert(1)"> & co'
     ctx, _ = published(env, doc)
     out = ctx["published_dir"]
     for f in (out / "p" / f"{KEY}.html", out / "index.html", out / "all.html"):
@@ -192,10 +192,10 @@ def test_legacy_files_move_into_their_claimset(env):
 
 def test_citations():
     doc = example()
-    doc["paper"].update(id="entrylib:2026.000007", version=2, date="2026-11-04", status="active")
+    doc["entry"].update(id="entrylib:2026.000007", version=2, date="2026-11-04", status="active")
     text = site.citation_text(doc, BASE)
     # APA, no role, no bracket (design §7.8)
-    assert text == (f"Researcher, A. (2026). {doc['paper']['title'].rstrip('.')} (Version 2). EntryLib. "
+    assert text == (f"Researcher, A. (2026). {doc['study']['title'].rstrip('.')} (Version 2). EntryLib. "
                     f"{BASE}/p/2026.000007@v2")
     bib = site.bibtex(doc, BASE)
     assert "version = {2}" in bib and "howpublished = {EntryLib}" in bib
@@ -207,7 +207,7 @@ def test_citations():
     doc["models"] = [{"id": "M9", "provider": "Anthropic", "name": "Claude Opus", "version": "5.5"}]
     made = site.citation_made(doc)
     assert made.count("Claude Opus") == 1 and made.startswith("Claimset, written with ")
-    doc["paper"]["title"] = "Costs {50%} & $x_1$"
+    doc["study"]["title"] = "Costs {50%} & $x_1$"
     bib = site.bibtex(doc, BASE)
     assert r"title = {Costs \{50\%\} \& \$x\_1\$}" in bib and "author = {Researcher, A.}" in bib
 
@@ -224,7 +224,7 @@ def test_search_page(app_client):
 
 
 def test_home_and_submit_pages(app_client):
-    assert "Research papers you can check" in app_client.get("/").text
+    assert "Research you can check" in app_client.get("/").text
     r = app_client.get("/submit")
     assert r.status_code == 200 and 'src="/submit.js"' in r.text and "script-src 'self'" in r.headers[
         "content-security-policy"]
@@ -235,11 +235,11 @@ def test_home_and_submit_pages(app_client):
 
 def test_subfield_names():
     doc = example()
-    doc["paper"]["classification"] = {"subfield": "openalex:subfields/1803"}
+    doc["study"]["classification"] = {"subfield": "openalex:subfields/1803"}
     assert site.subfield_name(doc) == "Management Science and Operations Research"
-    doc["paper"]["id"], doc["paper"]["date"] = "entrylib:2026.000001", "2026-11-04"
+    doc["entry"]["id"], doc["entry"]["date"] = "entrylib:2026.000001", "2026-11-04"
     assert "Management Science and Operations Research" in site.card(doc)
-    doc["paper"]["classification"] = {"subfield": "openalex:subfields/0"}
+    doc["study"]["classification"] = {"subfield": "openalex:subfields/0"}
     assert site.subfield_name(doc) is None
 
 
@@ -285,9 +285,9 @@ def test_robots_and_for_models(env):
     page = (out / "p" / f"{KEY}.html").read_text()
     assert ", for programs" not in page
     # Ask your AI (design §7.4): a button copying a message that names the reading view's web page
-    assert 'data-copy="ask-message"' in page and ">Ask your AI about this paper</button>" in page
+    assert 'data-copy="ask-message"' in page and ">Ask your AI about this entry</button>" in page
     message = re.search(r'<span class="ask-message" id="ask-message" hidden>(.*?)</span>', page).group(1)
-    assert message.startswith(f"Read {BASE}/p/{KEY}, a research paper") and "gets its overview there" in message
+    assert message.startswith(f"Read {BASE}/p/{KEY}, a research entry") and "gets its overview there" in message
     assert "open the ones you need" in message and "instead of guessing" in message
     claim = (out / "p" / KEY / "C2.html").read_text()
     assert ">Ask your AI about this claim</button>" in claim and f"Read {BASE}/p/{KEY}/C2, one claim" in claim
@@ -299,16 +299,16 @@ def test_robots_and_for_models(env):
 def test_a_proposed_subfield_is_kept(env):
     from portal.publish import proposed_subfield
     doc = example()
-    doc["paper"]["classification"] = {"subfield": "openalex:subfields/1803", "keywords": ["forecasting"]}
+    doc["study"]["classification"] = {"subfield": "openalex:subfields/1803", "keywords": ["forecasting"]}
     assert proposed_subfield(doc) == "openalex:subfields/1803"
     for bad in ("openalex:subfields/0000", "Finance", 1803, None):
-        doc["paper"]["classification"]["subfield"] = bad
+        doc["study"]["classification"]["subfield"] = bad
         assert proposed_subfield(doc) is None
-    doc["paper"]["classification"]["subfield"] = "https://openalex.org/subfields/2613"
+    doc["study"]["classification"]["subfield"] = "https://openalex.org/subfields/2613"
     ctx, _ = published(env, doc)
     import json as _json
     served = _json.loads((ctx["published_dir"] / "p" / f"{KEY}.json").read_text())
-    assert served["paper"]["classification"]["subfield"] == "openalex:subfields/2613"
+    assert served["study"]["classification"]["subfield"] == "openalex:subfields/2613"
     folder = ctx["registry"].folders()[0]
     assert ctx["registry"].read(folder, 1, "validation.json")["subfield"]["chosen_by"] == "guarantor"
 
@@ -326,7 +326,7 @@ def test_old_file_addresses_redirect(app_client, settings):
 
 def test_reading_page_for_assistants(env):
     doc = example()
-    doc["paper"]["title"] = "M <script>x</script>"
+    doc["study"]["title"] = "M <script>x</script>"
     ctx, _ = published(env, doc)
     out = ctx["published_dir"] / "p"
     page = (out / f"{KEY}@v1.read.html").read_text()
@@ -416,7 +416,7 @@ def test_numbers_are_shown_to_four_decimal_places(env, monkeypatch):
 
     monkeypatch.setattr(site.pageview, "render_parts", render_parts)
     doc = example()
-    doc["paper"].update({"id": "entrylib:2026.000001", "version": 1, "date": "2026-11-10", "status": "active"})
+    doc["entry"].update({"id": "entrylib:2026.000001", "version": 1, "date": "2026-11-10", "status": "active"})
     site.claimset_page(doc, base_url=BASE, listing=[])
     assert seen["number"] is site.number
     for v, shown in [(0.000680612, "0.0007"), (1.00193, "1.0019"), (0.5, "0.5"), (-0.00001, "0.0000"),
@@ -425,14 +425,14 @@ def test_numbers_are_shown_to_four_decimal_places(env, monkeypatch):
 
 
 def _page(doc):
-    doc["paper"].update({"id": "entrylib:2026.000001", "version": 1, "date": "2026-11-10", "status": "active"})
+    doc["entry"].update({"id": "entrylib:2026.000001", "version": 1, "date": "2026-11-10", "status": "active"})
     return site.claimset_page(doc, base_url=BASE, listing=[])
 
 
 def test_competing_interests_beside_the_score():
     """Design §7.6: the declared competing interests and funding are shown in the panel, as text, never scored."""
     doc = example()
-    doc["paper"]["declarations"] = {"competing_interests": "The author develops <b>smooth</b>, evaluated here.",
+    doc["study"]["declarations"] = {"competing_interests": "The author develops <b>smooth</b>, evaluated here.",
                                     "funding": [{"funder": "Example Council", "award": "EX-1"}]}
     page = _page(doc)
     panel = page[page.index('<aside class="panel"'):]
@@ -440,17 +440,17 @@ def test_competing_interests_beside_the_score():
     assert "The author develops &lt;b&gt;smooth&lt;/b&gt;, evaluated here." in row and "<b>smooth" not in row
     assert "Funding: Example Council (EX-1)" in row and "Not part of the score." in row   # in the heading's title
     doc = example()
-    doc["paper"].pop("declarations", None)
+    doc["study"].pop("declarations", None)
     row = _page(doc).split('class="panel-row interests-row"')[1]
     assert "<p class=\"small\">Not declared.</p>" in row and "Funding:" not in row     # only what is declared
     doc = example()
-    doc["paper"]["declarations"] = {"competing_interests": "None declared.", "funding": []}
+    doc["study"]["declarations"] = {"competing_interests": "None declared.", "funding": []}
     row = _page(doc).split('class="panel-row interests-row"')[1]
     assert "<p class=\"small\">None declared.</p>" in row and "Funding:" not in row
     doc = example()
     long = "The guarantor owns EntryLib, which develops the claimset tools, skills and rubric the study evaluates; " \
            "the study was done to improve them."
-    doc["paper"]["declarations"] = {"competing_interests": long, "funding": []}
+    doc["study"]["declarations"] = {"competing_interests": long, "funding": []}
     row = _page(doc).split('class="panel-row interests-row"')[1].split("</div>")[0]
     assert '<details class="small interests"><summary>' in row and f"<p>{long}</p>" in row and "Funding" not in row
 
@@ -458,7 +458,7 @@ def test_competing_interests_beside_the_score():
 def _not_claimed(doc, lab=True):
     """Three verdicts that give no claim: two went into the first principal claim, one was dropped."""
     cid = next(c["id"] for c in doc["claims"] if c.get("role") == "principal")
-    doc["paper"].setdefault("exploration", {})["not_claimed"] = [
+    doc["study"].setdefault("exploration", {})["not_claimed"] = [
         {"lab_event": "H1", "lab_plan": "PL5", "outcome": "supported", "because": "reworded", "into": cid,
          "why": "Restated and decided again under PL8.", "statement": "Asymmetry lies in $[-1, 1]$"},
         {"lab_event": "H9", "lab_plan": "PL5", "outcome": "inconclusive", "because": "revised", "into": cid,
@@ -488,9 +488,9 @@ def test_not_claimed_after_the_score():
     assert "Earlier wordings and merged hypotheses are shown under their claims." in section
     assert "Asymmetry" not in section and "H1" not in re.sub(r'title="[^"]*"', "", section)
     assert "<b>" not in section and "instead" not in section
-    doc["paper"]["exploration"]["not_claimed"] = doc["paper"]["exploration"]["not_claimed"][:2]
+    doc["study"]["exploration"]["not_claimed"] = doc["study"]["exploration"]["not_claimed"][:2]
     assert 'id="not-claimed"' not in _page(doc)                         # every entry is under its claim
-    del doc["paper"]["exploration"]["not_claimed"]
+    del doc["study"]["exploration"]["not_claimed"]
     assert 'id="not-claimed"' not in _page(doc)
 
 
@@ -499,10 +499,10 @@ def test_verdicts_that_went_into_a_claim_stand_under_it_folded():
     view and the claim's own page; its text is its statement, or a phrase without the lab ID, never the ID."""
     doc = example()
     cid = _not_claimed(doc)
-    doc["paper"].update({"id": "entrylib:2026.000001", "version": 1, "date": "2026-11-10", "status": "active"})
+    doc["entry"].update({"id": "entrylib:2026.000001", "version": 1, "date": "2026-11-10", "status": "active"})
     listing = [{"version": 1, "date": "2026-11-10"}]
     pages = {"record": site.claimset_page(doc, base_url=BASE, listing=listing),
-             "paper": site.paper_page(doc, base_url=BASE, listing=listing),
+             "paper": site.writeup_page(doc, base_url=BASE, listing=listing),
              "claim": site.claim_page(doc, cid, base_url=BASE)}
     for name, page in pages.items():
         fold = page[page.index('<details class="cs-earlier">'):]
@@ -518,7 +518,7 @@ def test_verdicts_that_went_into_a_claim_stand_under_it_folded():
     claim = pages["paper"].split(f'<article class="pv-claim" id="{cid}">')[1].split("</article>")[0]
     assert '<details class="cs-earlier">' in claim                             # under that claim
     _not_claimed(doc, lab=False)
-    page = site.paper_page(doc, base_url=BASE, listing=listing)
+    page = site.writeup_page(doc, base_url=BASE, listing=listing)
     assert "cs-earlier" in page and "nc-lab" not in page and "lab record</a>" not in page
 
 
@@ -535,12 +535,12 @@ def test_an_entry_without_a_statement_shows_its_why_without_lab_ids():
                "H14 is dropped with it.")
     merged = ("Merged into H4 by the supervisor's decision DC5: its direction result is now a corollary of AC2.H4.R1; "
               "see RN3, RN4 (DV2).")
-    entries = doc["paper"]["exploration"]["not_claimed"]
+    entries = doc["study"]["exploration"]["not_claimed"]
     entries[1]["why"] = merged
     entries[2].update(why=dropped, statement=None, lab_event="H11", outcome="inconclusive")
     del entries[2]["statement"]
-    doc["paper"].update({"id": "entrylib:2026.000001", "version": 1, "date": "2026-11-10", "status": "active"})
-    page = site.paper_page(doc, base_url=BASE, listing=[{"version": 1, "date": "2026-11-10"}])
+    doc["entry"].update({"id": "entrylib:2026.000001", "version": 1, "date": "2026-11-10", "status": "active"})
+    page = site.writeup_page(doc, base_url=BASE, listing=[{"version": 1, "date": "2026-11-10"}])
     items = re.findall(r'<li><span class="nc-what".*?</li>', page)
     assert len(items) == 3                                                   # one item per entry
     shown = next(x for x in items if "large-sample" in x)
