@@ -256,7 +256,8 @@ def create_app(settings=None, pool=None, run_expiry=True, orcid=None, publisher=
                                     " AND v.version = p.current_version ORDER BY p.first_published DESC,"
                                     " p.concept_id DESC LIMIT %s", (site.RECENT,)).fetchall()
                 corrected = history.corrected_concepts(conn)
-            return HTMLResponse(site.home([r[0] for r in rows], settings.base_url, corrected),
+            return HTMLResponse(site.home([r[0] for r in rows], settings.base_url, corrected,
+                                         site.published_scores(settings.published_dir)),
                                 headers={"Content-Security-Policy": PAGE_CSP})
 
     @app.get("/search", include_in_schema=False)

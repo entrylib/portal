@@ -1242,11 +1242,125 @@ SUPPORT_NOTE = (f"{score_html.NAME} (0–100) says how well a claim is backed by
                "not peer review.")
 
 
-def home(docs, base_url=None, corrected=None):
-    """The home page; `docs` are the current versions, newest first."""
+#: How much of a claim the home page's example shows (design §7.4, *Home page*): the box keeps its size.
+EXAMPLE_STATEMENT, EXAMPLE_LIMITATION, EXAMPLE_CHIPS = 150, 80, 3
+#: The plans Read lists claims by (read.PLANNING; read imports this module, so they are named here too).
+READ_PLANS = ("confirmatory", "planned_estimate", "exploratory")
+
+
+def _example_entry(docs):
+    """The entry and claim of the home page's example: the newest entry in force with a claim page, and its first
+    principal claim in the authors' order. None when there is none."""
+    for d in docs:
+        p = shape.fields(d)
+        if isinstance(p.get("id"), str) and (p.get("status") or "active") in ("active", "corrected"):
+            pages = claim_pages(d)
+            if pages:
+                return d, pages[0]
+    return None
+
+
+def _rests_on(doc, c, key):
+    """What a claim rests on, as (label, address) in the order the claim gives it: its evidence and that evidence's lab
+    runs, its lab plan, its arguments and the references it cites."""
+    record, own = f"/p/{key}/record", f"/p/{key}/{c['id']}/record"
+    evidence = {e.get("id"): e for e in doc.get("evidence") or [] if isinstance(e, dict)}
+    out = []
+    for sp in c.get("support") or []:
+        if not isinstance(sp, dict):
+            continue
+        eid = sp.get("evidence")
+        if isinstance(eid, str) and eid:
+            out.append((f"Evidence {eid}", f"{record}#{eid}"))
+            runs = (evidence.get(eid) or {}).get("lab_runs")
+            out += [(f"Run {r}", own) for r in runs or [] if isinstance(r, str) and r]
+        elif sp.get("kind") == "argument" and isinstance(sp.get("warrant") or c.get("warrant"), str):
+            w = sp.get("warrant") or c.get("warrant")
+            out.append((f"Argument {w}", f"{record}#{w}"))
+        elif sp.get("kind") == "cited" and isinstance(sp.get("reference"), str):
+            out.append((f"Reference {sp['reference']}", f"{record}#{sp['reference']}"))
+    plan = next((c[k] for k in ("test", "estimate") if isinstance(c.get(k), dict)), {})
+    if isinstance(plan.get("lab_plan"), str) and plan["lab_plan"]:
+        out.append((f"Plan {plan['lab_plan']}", own))
+    seen = set()
+    return [x for x in out if not (x[0] in seen or seen.add(x[0]))]
+
+
+def _limits_of(doc, cid):
+    """The limitations that bear on a claim, in the file's order: those it names and those that name it."""
+    named = set(next((c.get("limitations") or [] for c in _claims(doc) if c.get("id") == cid), []))
+    return [x for x in doc.get("limitations") or [] if isinstance(x, dict) and isinstance(x.get("statement"), str)
+            and (x.get("id") in named or cid in (x.get("affects") or []))]
+
+
+def claim_example(docs, scores=None):
+    """The home page's *A recent claim* (design §7.4, *Home page*): one claim of the newest entry, as the write-up shows
+    it, in a box of a fixed size. `scores`: the entry's published scores, from its key (None without them). Empty
+    when no entry has a claim page."""
+    found = _example_entry(docs)
+    if found is None:
+        return ""
+    doc, cid = found
+    p = shape.fields(doc)
+    key = ids.url_key(p["id"])
+    c = next(x for x in _claims(doc) if x.get("id") == cid)
+    page = f"/p/{key}/{cid}"
+    sc = scores(key) if callable(scores) else None
+    item = (sc or {}).get("claims", {}).get(cid) if isinstance(sc, dict) else None
+    badge = ""
+    if isinstance(item, dict) and item.get("band") in score_html.BANDS:
+        word = score_html.BANDS[item["band"]].lower()
+        badge = (f'<a class="score-badge band-{item["band"]}" href="/p/{key}#score-{esc(cid)}" '
+                 f'aria-label="{score_html.NAME} {esc(item["score"])}, {word}" title="{esc(SUPPORT_NOTE)}">'
+                 f'{esc(item["score"])} <span class="badge-word">{score_html.NAME}</span></a>')
+    # the write-up's tags of the claim (writeup.claim), each a link: the plan to the claims with that plan
+    plan = c.get("planning")
+    plan = "confirmatory" if plan == "confirmatory_with_deviations" else plan
+    tag = pageview.plan_tag(c)
+    tag = (tag.replace("<span ", f'<a href="/read?view=claims&amp;planning={esc(plan)}" ', 1)
+           if plan in READ_PLANS else tag.replace("<span ", f'<a href="{page}" ', 1))
+    tags = [tag[:-len("</span>")] + "</a>"]
+    if cid in {x for x in p.get("highlights") or [] if isinstance(x, str)}:
+        tags.append(f'<a class="pv-how pv-key" href="{page}">{writeupview.KEY_CLAIM}</a>')
+    kinds = {sp.get("kind") for sp in c.get("support") or [] if isinstance(sp, dict)}
+    how = next((w for kind, w in writeupview.SUPPORT_WORDS if kind in kinds), "")
+    if how:
+        tags.append(f'<a class="pv-how" href="{page}">{esc(how)}</a>')
+    name = plain_text(c.get("name")) if isinstance(c.get("name"), str) and c["name"].strip() else f"Claim {cid}"
+    statement = plain_text(c.get("statement"))
+    rests = _rests_on(doc, c, key)
+    chips = "".join(f'<a class="chip" href="{esc(href)}">{esc(label)}</a>' for label, href in rests[:EXAMPLE_CHIPS])
+    if len(rests) > EXAMPLE_CHIPS:
+        chips += f'<a class="chip" href="{page}/record">+{len(rests) - EXAMPLE_CHIPS} more</a>'
+    limits = _limits_of(doc, cid)
+    limit = ""
+    if limits:
+        more = (f' <a class="ex-more" href="{page}/record#limitations">+{len(limits) - 1} more</a>'
+                if len(limits) > 1 else "")
+        limit = (f'<p class="ex-limit"><span class="k">May not hold:</span> '
+                 f'{esc(_shorten(plain_text(limits[0]["statement"]), EXAMPLE_LIMITATION))}{more}</p>')
+    who = ", ".join(f'<a class="orcid" href="/people/{esc(g["orcid"])}">{esc(g.get("name"))}</a>'
+                    if isinstance(g.get("orcid"), str) and g["orcid"] else esc(g.get("name"))
+                    for g in _humans(doc, "guarantor") if g.get("name"))
+    return ('<aside class="claim-example" aria-labelledby="ex-claim">'
+            f'<div class="ex-top"><p class="ex-from">A recent claim:</p>{badge}</div>'
+            f'<h2 id="ex-claim"><a href="{page}">{esc(name)}</a></h2>'
+            f'<p class="pv-tags ex-tags">{"".join(tags)}</p>'
+            f'<p class="ex-statement">{esc(_shorten(statement, EXAMPLE_STATEMENT))} '
+            f'<a class="ex-more" href="{page}">more</a></p>'
+            + (f'<p class="ex-row"><span class="ex-label">Rests on</span>{chips}</p>' if chips else "")
+            + limit
+            + '<p class="ex-foot">' + (f'<span>Guarantor: {who}</span>' if who else "")
+            + f'<a class="ex-id" href="/p/{key}">{esc(p["id"])}</a></p></aside>\n')
+
+
+def home(docs, base_url=None, corrected=None, scores=None):
+    """The home page; `docs` are the current versions, newest first. `scores`: an entry's published scores from its
+    key, for the claim example (claim_example)."""
     cards = _cards(docs[:RECENT], corrected) or '<p class="muted">Nothing is published yet.</p>'
     intro = _static("pages/home.html").read_text(encoding="utf-8")
     intro = intro.replace("{search}", _search_form(big=True)).replace("{rubric}", score_html.RUBRIC_URL)
+    intro = intro.replace("{claim_example}", claim_example(docs, scores))
     intro = intro.replace("{score_name}", score_html.NAME)
     main = (f'<div class="wrap home">{intro}'
             f'<section class="recent"><div class="section-head"><h2>Recently published</h2>'
@@ -1879,10 +1993,21 @@ def write_claim_pages(directory, doc, *, base_url, scores=None, file_url=None, r
                                     published=published, trail=(trails or {}).get(cid), view=view))
 
 
+def published_scores(published_dir):
+    """An entry's published scores from its key (its current version's score file), or None."""
+    def get(key):
+        try:
+            held = json.loads((Path(published_dir) / "p" / f"{key}.score.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+        return held if isinstance(held, dict) else None
+    return get
+
+
 def write_listings(published_dir, base_url, docs, corrected=None):
     """The pages that list entries: home, all entries and the feed. `docs`: current versions, newest first."""
     published_dir = Path(published_dir)
-    _write(published_dir / "index.html", home(docs, base_url, corrected))
+    _write(published_dir / "index.html", home(docs, base_url, corrected, published_scores(published_dir)))
     _write(published_dir / "all.html", all_page(docs, corrected))
     _write(published_dir / "feed.xml", feed(docs, base_url))
     _write(published_dir / "sitemap.xml", sitemap(docs, base_url))
