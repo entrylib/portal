@@ -13,8 +13,8 @@ def test_a_cited_claimset_is_written_by_its_guarantor(env):
     conn = ctx["conn"]
     people = [c for c in doc["contributors"] if "guarantor" in (c.get("positions") or [])]
     surname = people[0]["name"].split()[-1]
-    title = doc["paper"]["title"].rstrip(".")
-    year = conn.execute("SELECT file->'paper'->>'date' FROM versions WHERE concept_id = %s",
+    title = doc["study"]["title"].rstrip(".")
+    year = conn.execute("SELECT COALESCE(file->'entry', file->'paper')->>'date' FROM versions WHERE concept_id = %s",
                         (concept,)).fetchone()[0][:4]
     targets = [concept, f"{concept}@v1#C1", f"{concept}@v7", "entrylib:2026.999999#C1", "not an identifier", None]
     texts = indexer.claimset_texts(conn, targets)

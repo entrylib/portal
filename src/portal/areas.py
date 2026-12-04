@@ -13,6 +13,8 @@ import json
 import re
 from importlib import resources
 
+from claimset.validate import study_of
+
 
 def _data(name):
     return json.loads(resources.files("portal").joinpath(f"data/{name}").read_text(encoding="utf-8"))
@@ -30,7 +32,7 @@ def slug(text):
 
 
 def area_of(doc):
-    c = doc["paper"].get("classification")
+    c = study_of(doc).get("classification")
     sub = c.get("subfield") if isinstance(c, dict) else None
     sub = sub.rsplit("/", 1)[-1] if isinstance(sub, str) else None
     domains, fields, subs = taxonomy()

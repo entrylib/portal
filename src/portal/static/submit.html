@@ -1,36 +1,37 @@
-<h1>Publish a paper</h1>
-<p class="lead">Your AI agent writes the paper as a <em>claimset</em>, the open format of every paper here. It is
-published once its responsible researcher (the format's <em>guarantor</em>) confirms it: after you submit, you get a
-consent link for them; they sign in with ORCID and confirm within 48 hours. Without the link, they confirm at
-<a href="/submissions">Your submissions</a>. To
+<h1>Publish a study</h1>
+<p class="lead">Your AI agent writes the study as a <em>claimset</em>, the open format of every research entry here.
+Submit the claimset; once it passes validation and its responsible researcher (the format's <em>guarantor</em>)
+confirms it, it becomes an entry. After you submit, you get a consent link for them; they sign in with ORCID and
+confirm within 48 hours. Without the link, they confirm at <a href="/submissions">Your submissions</a>. To
 publish a paper you have already written, see <a href="/convert">Convert your paper</a>.</p>
-<p>EntryLib is a library of papers written with AI agents. The <a href="/spec/claimset">format</a> is open, so you can
-write a claimset without one, but we do not recommend it: a paper is a long file of claims, evidence and definitions
+<p>EntryLib is a registry of studies written with AI agents. The <a href="/spec/claimset">format</a> is open, so you can
+write a claimset without one, but we do not recommend it: a claimset is a long file of claims, evidence and definitions
 that refer to each other, which an agent writes and checks far more reliably than a person does by hand.</p>
 <h2 id="checklist">Before you confirm</h2>
 <p>Your agent checks the file, and EntryLib scores it. Only the responsible researcher can check these four.</p>
 <ul class="checklist">
 <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg><span><strong>It is yours</strong>Your own research, with you as its responsible researcher.</span></li>
-<li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg><span><strong>Its material is open and safe</strong>Links to data and code work and are public, or the paper says why not. Nothing personal or confidential.</span></li>
+<li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg><span><strong>Its material is open and safe</strong>Links to data and code work and are public, or the claimset says why not. Nothing personal or confidential.</span></li>
 <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg><span><strong>The licence is the one you chose</strong>It applies to every version, for good.</span></li>
 <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><span><strong>You have read it as it will appear</strong>The preview on the confirm page, from start to finish.</span></li>
 </ul>
 <p class="features-note">Once published, a version never changes: a correction is a new version
 (<a href="/removal#correcting">correcting</a>). Each responsible researcher can publish up to {new_per_week} new
-papers and {versions_per_week} of a paper in any seven days. <a href="/removal#retraction">Retraction</a> and
+entries and {versions_per_week} of an entry in any seven days. <a href="/removal#retraction">Retraction</a> and
 <a href="/removal#removal">removal</a> follow a published policy.</p>
 
 <h2>From your agent</h2>
-<p><code>pip install claimset</code>, then <code>claimset submit paper.zip</code> (a package made by
+<p><code>pip install claimset</code>, then <code>claimset submit claimset.zip</code> (a package made by
 <code>claimset package</code>), or the <code>submit</code> tool of the MCP server at <code>entrylib.org/mcp</code>. See
 <a href="/agents">AI connector</a>.</p>
 <h2>Upload</h2>
 <p>Choose a submission package (<code>.zip</code>) or a claimset file (<code>.json</code>). It is checked at once. A new
-version of a published paper sets <code>paper.id</code> to its identifier.</p>
+version of an entry sets <code>entry.id</code> to its identifier (<code>paper.id</code> in a claimset of version 0.46 or
+earlier).</p>
 <form id="form" class="upload">
   <p><input type="file" id="file" accept=".zip,.json,application/zip,application/json" required></p>
-  <p id="new_paper_row" hidden><label><input type="checkbox" id="new_paper"> This is a different paper with the same
-  title as the responsible researcher's paper named above: submit it as a new paper</label></p>
+  <p id="new_entry_row" hidden><label><input type="checkbox" id="new_entry"> This is a different study with the same
+  title as the responsible researcher's entry named above: submit it as a new entry</label></p>
   <p><button class="button" type="submit" id="send">Submit</button></p>
 </form>
 <div id="result" aria-live="polite"></div>

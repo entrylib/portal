@@ -48,30 +48,30 @@ def test_nothing_changed_nothing_written(env, monkeypatch):
     _, out, args = published(env)
     page = out / "p" / "2026.000001.html"
     before = page.stat().st_mtime_ns
-    calls = counting(monkeypatch, "paper_page", "claimset_page")
+    calls = counting(monkeypatch, "writeup_page", "claimset_page")
     assert not indexer.refresh_if_claimset_changed(*args, "0.44.13")         # a release that renders the same
-    assert calls == {"paper_page": 0, "claimset_page": 0} and page.stat().st_mtime_ns == before
+    assert calls == {"writeup_page": 0, "claimset_page": 0} and page.stat().st_mtime_ns == before
 
 
 def test_a_new_chrome_rewraps_without_drawing(env, monkeypatch):
     _, out, args = published(env)
     page = out / "p" / "2026.000001.html"
-    calls = counting(monkeypatch, "paper_page", "claimset_page", "claim_page")
+    calls = counting(monkeypatch, "writeup_page", "claimset_page", "claim_page")
     computed = []
     monkeypatch.setattr(scores, "compute", lambda *a: computed.append(1))
     monkeypatch.setattr(chrome, "NAV", chrome.NAV + [("/new", "Something new", "new")])
     monkeypatch.setattr(chrome, "fingerprint", lambda: "a new header")
     assert indexer.refresh_if_claimset_changed(*args, "0.44.12")
     assert "Something new" in page.read_text() and "Something new" in (out / "p" / "2026.000002.html").read_text()
-    assert calls == {"paper_page": 0, "claimset_page": 0, "claim_page": 0} and computed == []
+    assert calls == {"writeup_page": 0, "claimset_page": 0, "claim_page": 0} and computed == []
 
 
 def test_a_change_to_the_drawing_draws_again(env, monkeypatch):
     _, out, args = published(env)
-    calls = counting(monkeypatch, "paper_page")
+    calls = counting(monkeypatch, "writeup_page")
     monkeypatch.setattr(site, "fingerprint", lambda: "a new paper view")
     assert indexer.refresh_if_claimset_changed(*args, "0.44.12")
-    assert calls["paper_page"] == 2
+    assert calls["writeup_page"] == 2
 
 
 def test_the_index_is_rebuilt_only_when_its_code_changed(env, monkeypatch):

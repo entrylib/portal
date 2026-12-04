@@ -76,5 +76,5 @@ def test_the_score_popups_copy_their_issues_for_the_agent():
     listing = [{"version": n, "published_at": f"2026-11-1{n}T10:00:00Z"} for n in (1, 2, 3)]
     page = site.claimset_page(doc, base_url="https://entrylib.test", listing=listing, current=3,
                               scores=scores.compute(None, doc))
-    assert ('<section class="cs-section score-section" id="score" data-paper="entrylib:2026.000003@v3" '
+    assert ('<section class="cs-section score-section" id="score" data-entry="entrylib:2026.000003@v3" '
             'data-url="https://entrylib.test/p/2026.000003@v3">') in page

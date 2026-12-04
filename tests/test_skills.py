@@ -157,7 +157,7 @@ def test_the_requests_keep_the_papers_order_and_propose_its_subfield(tmp_path):
         assert "Propose the paper's subfield" in text and "tell me its name" in text
         assert "at most 250 words" in text and "150 words" not in text
     llms = reading.llms_txt(BASE)
-    assert "`paper.sections`" in llms and "what the paper is about first, defined in full" in llms
+    assert "`study.sections`" in llms and "what the study is about first, defined in full" in llms
 
 
 def test_the_texts_for_agents_point_to_the_one_summary_of_the_writing_rules():

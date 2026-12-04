@@ -31,9 +31,18 @@ class TestDuplicates:
         sign_in(app_client, token)
         concept = published_id(app_client, out["id"])
         doc = example()
-        doc["paper"]["title"] = doc["paper"]["title"].upper() + "."
+        doc["study"]["title"] = doc["study"]["title"].upper() + "."
         r = post(app_client, doc)
-        assert r.status_code == 409 and concept in r.json()["error"] and "paper.id" in r.json()["error"]
+        assert r.status_code == 409 and concept in r.json()["error"] and "entry.id" in r.json()["error"]
+        assert post(app_client, doc, new_entry="true").status_code == 201
+
+    def test_new_paper_is_still_new_entry(self, app_client):
+        """`new_paper`, the old name of `new_entry`, is accepted until 2026-12-11 (design §2, principle 8)."""
+        out, token = submit(app_client)
+        sign_in(app_client, token)
+        published_id(app_client, out["id"])
+        doc = example()
+        assert post(app_client, doc).status_code == 409
         assert post(app_client, doc, new_paper="true").status_code == 201
 
     def test_a_pending_one_does_not_block_and_consent_checks_again(self, app_client):
@@ -46,7 +55,7 @@ class TestDuplicates:
 
     def test_new_paper_skips_the_check_at_consent(self, app_client):
         _, token1 = submit(app_client)
-        r = post(app_client, example(), new_paper="true")
+        r = post(app_client, example(), new_entry="true")
         token2 = r.json()["consent"][0]["consent_url"].rsplit("/", 1)[-1]
         assert sign_in(app_client, token1).status_code == 200
         assert sign_in(app_client, token2).status_code == 200
@@ -61,8 +70,8 @@ class TestDuplicates:
                 c["orcid"] = "0000-0002-1825-0097"
         assert post(app_client, doc).status_code == 201
         doc = example()
-        doc["paper"]["id"] = concept
-        doc["paper"]["correction_reason"] = "Clearer wording."
+        doc["entry"]["id"] = concept
+        doc["entry"]["correction_reason"] = "Clearer wording."
         doc["claims"][0]["statement"] += " "
         assert post(app_client, doc).json()["kind"] == "correction"
 
@@ -114,16 +123,16 @@ class TestGuarantorFilter:
         assert search.search_claims(conn, BASE, "seasonality", guarantor=GUARANTOR)["results"]
         assert search.search_claims(conn, BASE, "seasonality", guarantor=f"https://orcid.org/{GUARANTOR}")["results"]
         assert search.search_claims(conn, BASE, "seasonality", guarantor="0000-0002-1825-0097")["results"] == []
-        listed = search.search_papers(conn, BASE, "", guarantor=GUARANTOR)["results"]
+        listed = search.search_entries(conn, BASE, "", guarantor=GUARANTOR)["results"]
         assert len(listed) == 1 and "rank" not in listed[0]
-        assert search.search_papers(conn, BASE, "retail", guarantor=GUARANTOR)["results"][0]["rank"] > 0
+        assert search.search_entries(conn, BASE, "retail", guarantor=GUARANTOR)["results"][0]["rank"] > 0
         for bad in ("someone", "0000-0000-0000-000"):
             with pytest.raises(search.SearchError, match="ORCID"):
-                search.search_papers(conn, BASE, "", guarantor=bad)
+                search.search_entries(conn, BASE, "", guarantor=bad)
         with pytest.raises(search.SearchError):
-            search.search_papers(conn, BASE, "")             # neither words nor a guarantor
+            search.search_entries(conn, BASE, "")             # neither words nor a guarantor
 
     def test_over_http(self, client):
-        r = client.get("/api/search/papers", params={"guarantor": GUARANTOR})
+        r = client.get("/api/search/entries", params={"guarantor": GUARANTOR})
         assert r.status_code == 200 and r.json()["results"] == []
         assert client.get("/api/search/claims", params={"q": "x", "guarantor": "x"}).status_code == 400

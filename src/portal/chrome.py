@@ -1,8 +1,8 @@
 """The site's chrome (design §7.1): the head of every page, its header and footer, and the addresses of its
 stylesheets and scripts, with the shell that wraps a page's content in them.
 
-It is kept apart from what draws a paper (site, page, paper, score_html) so that each has its own fingerprint: a
-change here re-wraps the stored content of every page (Page.args, indexer.rewrap) without drawing any paper again.
+It is kept apart from what draws an entry (site, page, writeup, score_html) so that each has its own fingerprint: a
+change here re-wraps the stored content of every page (Page.args, indexer.rewrap) without drawing any entry again.
 """
 
 import functools
@@ -26,9 +26,9 @@ FEED_ENTRIES = 30
 NAV = [("/read", "Read", "read"), ("/lab", "Lab", "lab"), ("/agents", "AI connector", "agents"),
        ("/about", "About", "about")]
 #: The header's Publish menu (design §7.4): everything an author needs, under one button.
-PUBLISH = [("/submit", "Publish a paper", "Submit a paper your AI agent has prepared", "submit"),
+PUBLISH = [("/submit", "Publish a study", "Submit the claimset your AI agent has prepared", "submit"),
            ("/convert", "Convert your paper", "Turn a paper you have already written into one", "convert"),
-           ("/submissions", "Your submissions", "Papers waiting for your confirmation", "submissions")]
+           ("/submissions", "Your submissions", "Submissions awaiting your confirmation", "submissions")]
 BUTTON = ' class="button"'
 CARET = ('<svg class="caret" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" focusable="false">'
          '<path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>')
@@ -60,7 +60,7 @@ def esc(x):
     return html.escape("" if x is None else str(x), quote=True)
 
 
-#: The site's assets the paper's pages share with `claimset preview`: they are the entrylib-pages package's.
+#: The site's assets an entry's pages share with `claimset preview`: they are the entrylib-pages package's.
 PAGES_ASSETS = ("site.css", "page.js")
 
 

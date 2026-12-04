@@ -85,10 +85,10 @@ def test_score_endpoint_scores_as_the_mcp_tool_and_keeps_nothing(client, setting
     r = client.post("/api/score", content=body(example()), headers=JSON)
     out = r.json()
     assert r.status_code == 200 and out["valid"] is True and out["novelty_checked"] is True
-    assert out["scores"]["rubric"] == rubric.VERSION and out["scores"]["paper"]["score"] is not None
+    assert out["scores"]["rubric"] == rubric.VERSION and out["scores"]["claimset"]["score"] is not None
     assert out["report"].startswith("Scores by the EntryLib rubric")
     bad = example()
-    del bad["paper"]["title"]
+    del bad["study"]["title"]
     out = client.post("/api/score", content=body(bad), headers=JSON).json()
     assert out["valid"] is False and "scores" not in out and out["report"].startswith("Not scored")
     assert not list((settings.submissions_dir / "incoming").glob("*"))
@@ -155,7 +155,7 @@ def test_screened_submission_is_refused(client):
 def test_a_submission_proposes_its_subfield(client, tmp_path):
     """The guarantor sees the subfield by name and approves it: no classifier chooses it unseen (design §7.4)."""
     doc = example()
-    doc["paper"]["classification"]["subfield"] = "openalex:subfields/2613"
+    doc["study"]["classification"]["subfield"] = "openalex:subfields/2613"
     path = tmp_path / "ok.json"
     path.write_text(json.dumps(doc), encoding="utf-8")
     report = submissions.check(path).as_json()
@@ -166,9 +166,9 @@ def test_a_submission_proposes_its_subfield(client, tmp_path):
                         ("Statistics", "is not the ID of an OpenAlex subfield")):
         bad = example()
         if given is None:
-            del bad["paper"]["classification"]["subfield"]
+            del bad["study"]["classification"]["subfield"]
         else:
-            bad["paper"]["classification"]["subfield"] = given
+            bad["study"]["classification"]["subfield"] = given
         r = client.post("/api/submissions", content=body(bad), headers=JSON)
         errors = r.json()["errors"]
         assert r.status_code == 422 and [e["rule"] for e in errors] == ["subfield"], (given, errors)
@@ -217,8 +217,8 @@ def test_organisation_or_second_guarantor_is_refused(client):
 
 def test_correction_must_name_a_published_claimset(client):
     doc = example()
-    doc["paper"]["id"] = "entrylib:2026.000999"
-    doc["paper"]["correction_reason"] = "The interval in E1 was misreported."
+    doc["entry"]["id"] = "entrylib:2026.000999"
+    doc["entry"]["correction_reason"] = "The interval in E1 was misreported."
     r = client.post("/api/submissions", content=body(doc), headers=JSON)
     assert r.status_code == 422 and "not published" in r.json()["error"]
 
@@ -274,9 +274,9 @@ def test_expiry_deletes_content_and_later_the_record(client, settings, database_
 def test_converted_claimsets_are_not_taken(client):
     from publishing import example as ex
     doc = ex()
-    doc["paper"].pop("autonomy")
-    doc["paper"]["origin"] = "converted"
-    doc["paper"]["converted_from"] = {
+    doc["study"].pop("autonomy")
+    doc["study"]["origin"] = "converted"
+    doc["study"]["converted_from"] = {
         "source_id": "arXiv:2601.00000", "id_type": "arxiv", "source_version": "v2", "source_licence": "CC-BY-4.0",
         "source_authors": [{"name": "B. Scholar", "orcid": "0000-0000-0000-0001"}],
         "source_status_at_conversion": "active", "converter": "P1", "date": "2026-10-14"}

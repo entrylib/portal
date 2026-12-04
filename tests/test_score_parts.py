@@ -22,7 +22,7 @@ def test_the_papers_parts_are_averages_over_its_principal_claims():
     panel = score_html.dot_list(RESULT)
     pattern = r'aria-hidden="true"></span>([^<]+)(?:<span class="lost">−(\d+)</span>)?'
     lost = {k.strip(): v for k, v in re.findall(pattern, panel)}
-    principal = RESULT["paper"]["principal"]
+    principal = RESULT["claimset"]["principal"]
     for name, label in score_html._groups():
         mean = sum(c for cid in principal for p, c in RESULT["claims"][cid]["costs"].items()
                    if RESULT["problems"][p]["group"] == name) / len(principal)
