@@ -84,7 +84,7 @@ data/
 
 A claimset has exactly one guarantor: the main author, the person to contact, a person with an ORCID iD, who submits it (claimset spec v0.36). So a submission has one consent link; the validator refuses a second guarantor and organisations in any position but conversion guarantor. The API takes native claimsets only: converted claimsets are published by the conversion service, whose conversion guarantor (a person or an organisation) answers for them.
 
-Corrections (PLT-23) go through the same flow, with `entry.id` (`paper.id` in v0.46 and earlier) naming the existing entry (§4.5). Revisions with responses wait for v2.
+Corrections (PLT-23) go through the same flow, with `entry.id` (`paper.id` in v0.46 and earlier) naming the existing entry (§4.5). Revisions with responses wait for v2: until EntryLib publishes reviews, every new version is a correction, and the MCP server's `submit` and `llms.txt` say so, so that an agent does not look for a way to send a response (decided 4 December 2026, after an agent took an author's update for a revision; claimset spec §9 and the `claimset revision` commands say the same, and refuse a revision with no review comments to answer).
 
 ### 4.3 From the lab to EntryLib
 
