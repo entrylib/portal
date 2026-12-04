@@ -62,6 +62,8 @@ UPLOAD_PAGE_CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; fon
 #: Pages the app renders (search): no scripts; the site's own styles, fonts and images.
 PAGE_CSP = ("default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self'; form-action 'self'; "
             "frame-ancestors 'none'; base-uri 'none'")
+#: The home page, as Caddy serves it: the same, and page.js (the claim example's pop-ups).
+HOME_CSP = PAGE_CSP.replace("default-src 'none';", "default-src 'none'; script-src 'self';")
 
 
 class UploadTooLarge(Exception):
@@ -249,7 +251,7 @@ def create_app(settings=None, pool=None, run_expiry=True, orcid=None, publisher=
         """The home page, as the indexer wrote it (in production Caddy serves it without the app)."""
         try:
             return HTMLResponse((settings.published_dir / "index.html").read_text(encoding="utf-8"),
-                                headers={"Content-Security-Policy": PAGE_CSP})
+                                headers={"Content-Security-Policy": HOME_CSP})
         except FileNotFoundError:                           # not written yet: made now, from the index
             with pool.connection() as conn:
                 rows = conn.execute("SELECT v.file FROM entries p JOIN versions v ON v.concept_id = p.concept_id"
@@ -258,7 +260,7 @@ def create_app(settings=None, pool=None, run_expiry=True, orcid=None, publisher=
                 corrected = history.corrected_concepts(conn)
             return HTMLResponse(site.home([r[0] for r in rows], settings.base_url, corrected,
                                          site.published_scores(settings.published_dir)),
-                                headers={"Content-Security-Policy": PAGE_CSP})
+                                headers={"Content-Security-Policy": HOME_CSP})
 
     @app.get("/search", include_in_schema=False)
     def search_redirect(q: str = "", kind: str = "entries", offset: int = 0):

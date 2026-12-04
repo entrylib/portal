@@ -26,9 +26,9 @@ def test_the_first_principal_claim_of_the_newest_entry():
     assert box.startswith('<aside class="claim-example"') and 'A recent claim:' in box
     assert '<h2 id="ex-claim"><a href="/p/2026.000001/C2">' in box
     # the write-up's tags, each a link: the plan to Read's claims with that plan
-    assert '<a href="/read?view=claims&amp;planning=exploratory" class="pv-how pv-plan' in box
-    assert '<a class="pv-how pv-key" href="/p/2026.000001/C2">key claim</a>' in box
-    assert '<a class="pv-how" href="/p/2026.000001/C2">evidence</a>' in box
+    assert '<a href="/read?view=claims&amp;planning=exploratory" data-help="ex-help-plan" class="pv-how pv-plan' in box
+    assert '<a class="pv-how pv-key" href="/p/2026.000001/C2" data-help="ex-help-key">key claim</a>' in box
+    assert '<a class="pv-how" href="/p/2026.000001/C2" data-help="ex-help-support">evidence</a>' in box
     assert '<a class="chip" href="/p/2026.000001/record#E1">Evidence E1</a>' in box
     assert "May not hold:</span> All 1,200 series come from one retailer" in box
     assert '<a class="orcid" href="/people/0000-0000-0000-0000">' in box and "Guarantor:" in box
@@ -40,7 +40,8 @@ def test_the_first_principal_claim_of_the_newest_entry():
 def test_the_score_is_the_published_one():
     box = site.claim_example([published()], lambda key: {"claims": {"C2": {"score": 73, "band": "medium"}}})
     top = box.split('<div class="ex-top">')[1].split("</div>")[0]
-    assert '<a class="score-badge band-medium" href="/p/2026.000001#score-C2"' in top and ">73 <span" in top
+    assert '<a class="score-badge band-medium" href="/p/2026.000001#score-C2" data-help="ex-help-score"' in top
+    assert ">73 <span" in top and '<template id="ex-help-score"><h2>Support 73: ' in box
     assert site.claim_example([published()], lambda key: None).count("score-badge") == 0
 
 
@@ -102,3 +103,35 @@ def test_the_home_page_shows_it(env):
     hero = home.split('<section class="hero">')[1].split("</section>")[0]
     assert '<aside class="claim-example"' in hero and f'href="/p/{KEY}/C2"' in hero
     assert "score-badge" in hero.split('<div class="ex-top">')[1].split("</div>")[0]    # the published score
+
+
+def test_each_tag_opens_what_it_means():
+    box = site.claim_example([published()])
+    for hid in ("ex-help-plan", "ex-help-key", "ex-help-support"):
+        assert f'data-help="{hid}"' in box and f'<template id="{hid}"><h2>' in box   # page.js: a pop-up
+    plan = box.split('<template id="ex-help-plan">')[1].split("</template>")[0]
+    assert "Exploratory" in plan and 'href="/read?view=claims&amp;planning=exploratory">Claims with this plan' in plan
+    assert site.SUPPORT_HELP["evidence"] in box
+    assert 'src="/page.js' in site.home([published()])                           # the script that opens them
+    d = published()
+    claim(d)["planning"] = "confirmatory_with_deviations"
+    box = site.claim_example([d])
+    assert 'href="/p/2026.000001/C2" data-help="ex-help-plan"' in box and "Claims with this plan" not in box
+
+
+def test_formulae_are_rendered_and_never_cut():
+    d = published()
+    c = claim(d)
+    c["name"] = "A constant $c$ added to the data"
+    c["statement"] = ("For a model of data $z_t$ with a state direction $\\mathbf{w}_t'\\mathbf{u} = 1$ for every "
+                      "[[D1:forecast skill]] and $F\\mathbf{u} = \\mathbf{u}$, " + "and more words " * 12)
+    box = site.claim_example([d])
+    statement = box.split('<p class="ex-statement">')[1].split('<a class="ex-more"')[0]
+    assert "\\mathbf" not in statement.replace('encoding="application/x-tex">', "").split("<annotation")[0]
+    assert statement.count("<math") == statement.count("</math>") >= 2 and "$" not in statement
+    assert "forecast skill" in statement and "[[" not in statement and statement.rstrip().endswith("…")
+    assert "<math" in box.split('<h2 id="ex-claim">')[1].split("</h2>")[0]
+    for limit in range(5, 140, 3):                       # wherever it is cut, no formula is cut part way
+        cut = site._cut_html(c["statement"], limit)
+        assert cut.count("<math") == cut.count("</math>") and "$" not in cut
+    assert site._cut_html("$x^2 + y^2 + z^2 + w^2$ is long", 3) == site._cut_html("$x^2 + y^2 + z^2 + w^2$", 99) + "…"
