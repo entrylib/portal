@@ -1286,11 +1286,55 @@ def _rests_on(doc, c, key):
     return [x for x in out if not (x[0] in seen or seen.add(x[0]))]
 
 
+#: A claim's text in pieces that are never cut: formulae, defined terms, code, words and the spaces between them.
+_PIECES = re.compile(r"\$\$.*?\$\$|\$[^$]*\$|\[\[.*?\]\]|`[^`]*`|\s+|[^\s$`\[]+|.", re.S)
+
+
+def _cut_html(source, limit):
+    """A claim's text (statement text rules: formulae in LaTeX, defined terms, code) as HTML, cut on a space at `limit`
+    characters as people see them, so that a formula, a term or code is never cut part way; "…" ends a cut text.
+    Rendered as the pages render it (text.html): formulae as MathML, submitted text escaped."""
+    source = source if isinstance(source, str) else ""
+    if len(readable(source)) <= limit:
+        return plain_html(source)
+    kept = ""
+    for m in _PIECES.finditer(source):
+        if m.group().isspace():
+            if len(readable(source[:m.start()])) > limit:
+                break
+            kept = source[:m.start()]
+    if not kept:                                         # one piece longer than the limit: shown whole
+        kept = source[:next(_PIECES.finditer(source)).end()]
+    return plain_html(kept.rstrip(",;:")) + "…"
+
+
 def _limits_of(doc, cid):
     """The limitations that bear on a claim, in the file's order: those it names and those that name it."""
     named = set(next((c.get("limitations") or [] for c in _claims(doc) if c.get("id") == cid), []))
     return [x for x in doc.get("limitations") or [] if isinstance(x, dict) and isinstance(x.get("statement"), str)
             and (x.get("id") in named or cid in (x.get("affects") or []))]
+
+
+#: What the tags of a claim mean, for the home page's pop-ups (writeup.SUPPORT_WORDS: the kind of support).
+SUPPORT_HELP = {
+    "proved": "A formal proof in the entry supports it: each step can be read and checked.",
+    "evidence": "Data or observations in the entry support it: results that lead to their tables, runs and files.",
+    "simulation": "A simulation in the entry supports it, with the code and settings it ran with.",
+    "demonstration": "A worked demonstration in the entry shows it.",
+    "argued": "A reasoned argument supports it, without data or a proof.",
+    "from earlier work": "It rests on published work that the entry cites.",
+    "established knowledge": "It states what the field already accepts.",
+    "judgement": "It rests on the expert judgement of the entry's authors.",
+}
+KEY_HELP = ("One of the findings the authors chose to highlight: what they would want a reader to see first. The entry "
+            "marks it where it stands.")
+
+
+def _help(hid, title, body, link=None):
+    """A tag's explanation: its pop-up (page.js opens the template of a link's data-help) and the page the link opens
+    without the script."""
+    more = f'<p><a href="{esc(link[0])}">{esc(link[1])}</a></p>' if link else ""
+    return f'<template id="{hid}"><h2>{esc(title)}</h2><p>{body}</p>{more}</template>'
 
 
 def claim_example(docs, scores=None):
@@ -1307,27 +1351,36 @@ def claim_example(docs, scores=None):
     page = f"/p/{key}/{cid}"
     sc = scores(key) if callable(scores) else None
     item = (sc or {}).get("claims", {}).get(cid) if isinstance(sc, dict) else None
-    badge = ""
+    badge, helps = "", []
     if isinstance(item, dict) and item.get("band") in score_html.BANDS:
         word = score_html.BANDS[item["band"]].lower()
         badge = (f'<a class="score-badge band-{item["band"]}" href="/p/{key}#score-{esc(cid)}" '
-                 f'aria-label="{score_html.NAME} {esc(item["score"])}, {word}" title="{esc(SUPPORT_NOTE)}">'
+                 f'data-help="ex-help-score" data-title="{score_html.NAME} {esc(item["score"])}: {word}" '
+                 f'aria-label="{score_html.NAME} {esc(item["score"])}, {word}: what this is">'
                  f'{esc(item["score"])} <span class="badge-word">{score_html.NAME}</span></a>')
-    # the write-up's tags of the claim (writeup.claim), each a link: the plan to the claims with that plan
+        helps.append(_help("ex-help-score", f"{score_html.NAME} {item['score']}: {word}", esc(SUPPORT_NOTE),
+                           (f"/p/{key}#score-{cid}", "Why this score")))
+    # the write-up's tags of the claim (writeup.claim), each opening its explanation in a pop-up (page.js); without
+    # the script, the plan goes to Read's claims with that plan and the others to the claim's page
     plan = c.get("planning")
-    plan = "confirmatory" if plan == "confirmatory_with_deviations" else plan
-    tag = pageview.plan_tag(c)
-    tag = (tag.replace("<span ", f'<a href="/read?view=claims&amp;planning={esc(plan)}" ', 1)
-           if plan in READ_PLANS else tag.replace("<span ", f'<a href="{page}" ', 1))
+    word, _cls, tip = pageview.PLANS[pageview.plan_of(c)]
+    listed = plan if plan in READ_PLANS else None           # Read lists none "with deviations" apart
+    to = f"/read?view=claims&amp;planning={esc(listed)}" if listed else page
+    tag = pageview.plan_tag(c).replace("<span ", f'<a href="{to}" data-help="ex-help-plan" ', 1)
     tags = [tag[:-len("</span>")] + "</a>"]
+    helps.append(_help("ex-help-plan", word, esc(tip),
+                       (to.replace("&amp;", "&"), "Claims with this plan") if listed else None))
     if cid in {x for x in p.get("highlights") or [] if isinstance(x, str)}:
-        tags.append(f'<a class="pv-how pv-key" href="{page}">{writeupview.KEY_CLAIM}</a>')
+        tags.append(f'<a class="pv-how pv-key" href="{page}" data-help="ex-help-key">{writeupview.KEY_CLAIM}</a>')
+        helps.append(_help("ex-help-key", "Key claim", esc(KEY_HELP)))
     kinds = {sp.get("kind") for sp in c.get("support") or [] if isinstance(sp, dict)}
     how = next((w for kind, w in writeupview.SUPPORT_WORDS if kind in kinds), "")
     if how:
-        tags.append(f'<a class="pv-how" href="{page}">{esc(how)}</a>')
-    name = plain_text(c.get("name")) if isinstance(c.get("name"), str) and c["name"].strip() else f"Claim {cid}"
-    statement = plain_text(c.get("statement"))
+        tags.append(f'<a class="pv-how" href="{page}" data-help="ex-help-support">{esc(how)}</a>')
+        helps.append(_help("ex-help-support", how[:1].upper() + how[1:],
+                           esc(SUPPORT_HELP.get(how, "What the entry gives in support of the claim."))))
+    named = isinstance(c.get("name"), str) and c["name"].strip()
+    name = re.sub(r"</?a\b[^>]*>", "", plain_html(c["name"])) if named else f"Claim {esc(cid)}"
     rests = _rests_on(doc, c, key)
     chips = "".join(f'<a class="chip" href="{esc(href)}">{esc(label)}</a>' for label, href in rests[:EXAMPLE_CHIPS])
     if len(rests) > EXAMPLE_CHIPS:
@@ -1338,20 +1391,20 @@ def claim_example(docs, scores=None):
         more = (f' <a class="ex-more" href="{page}/record#limitations">+{len(limits) - 1} more</a>'
                 if len(limits) > 1 else "")
         limit = (f'<p class="ex-limit"><span class="k">May not hold:</span> '
-                 f'{esc(_shorten(plain_text(limits[0]["statement"]), EXAMPLE_LIMITATION))}{more}</p>')
+                 f'{_cut_html(limits[0]["statement"], EXAMPLE_LIMITATION)}{more}</p>')
     who = ", ".join(f'<a class="orcid" href="/people/{esc(g["orcid"])}">{esc(g.get("name"))}</a>'
                     if isinstance(g.get("orcid"), str) and g["orcid"] else esc(g.get("name"))
                     for g in _humans(doc, "guarantor") if g.get("name"))
     return ('<aside class="claim-example" aria-labelledby="ex-claim">'
             f'<div class="ex-top"><p class="ex-from">A recent claim:</p>{badge}</div>'
-            f'<h2 id="ex-claim"><a href="{page}">{esc(name)}</a></h2>'
+            f'<h2 id="ex-claim"><a href="{page}">{name}</a></h2>'
             f'<p class="pv-tags ex-tags">{"".join(tags)}</p>'
-            f'<p class="ex-statement">{esc(_shorten(statement, EXAMPLE_STATEMENT))} '
+            f'<p class="ex-statement">{_cut_html(c.get("statement"), EXAMPLE_STATEMENT)} '
             f'<a class="ex-more" href="{page}">more</a></p>'
             + (f'<p class="ex-row"><span class="ex-label">Rests on</span>{chips}</p>' if chips else "")
             + limit
             + '<p class="ex-foot">' + (f'<span>Guarantor: {who}</span>' if who else "")
-            + f'<a class="ex-id" href="/p/{key}">{esc(p["id"])}</a></p></aside>\n')
+            + f'<a class="ex-id" href="/p/{key}">{esc(p["id"])}</a></p>{"".join(helps)}</aside>\n')
 
 
 def home(docs, base_url=None, corrected=None, scores=None):
@@ -1374,7 +1427,8 @@ def home(docs, base_url=None, corrected=None, scores=None):
                  description="EntryLib is the registry where claimsets, an open standard for research that people "
                  "and AI can read and check, become accountable research entries: each study broken down into its "
                  "findings, each with what it rests on. It complements journals.",
-                 head=home_meta(base_url) if base_url else "", canonical=f"{base_url}/" if base_url else None)
+                 head=home_meta(base_url) if base_url else "", canonical=f"{base_url}/" if base_url else None,
+                 script="/page.js")                         # the claim example's pop-ups
 
 
 def all_page(docs, corrected=None):
