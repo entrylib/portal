@@ -13,6 +13,8 @@ import os
 import re
 import urllib.request
 
+from claimset.validate import study_of
+
 from . import __version__
 
 log = logging.getLogger(__name__)
@@ -78,7 +80,7 @@ def views(text, doc):
     if not evs:
         return None
     try:
-        reading = lab_view.render(evs, title=(doc.get("paper") or {}).get("title"))
+        reading = lab_view.render(evs, title=study_of(doc).get("title"))
     except Exception as exc:                        # a log the package cannot read: no view, the log stays linked
         log.warning("lab record view failed (%s)", exc)
         return None

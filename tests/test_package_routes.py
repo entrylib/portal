@@ -95,7 +95,7 @@ def test_the_guarantor_attaches_the_package_and_confirms(app_client, settings, t
         return app_client.post(f"/consent/{token}/package", files={"package": (name, content, "application/zip")})
     r = attach(json.dumps(doc).encode(), "paper.json")
     assert r.status_code == 400 and "the zip that" in r.text
-    other = dict(doc, paper=dict(doc["paper"], title="Another paper altogether"))
+    other = dict(doc, study=dict(doc["study"], title="Another study altogether"))
     other_dir = tmp_path / "other"
     other_dir.mkdir()
     (other_dir / "files").mkdir()
@@ -112,7 +112,7 @@ def test_the_guarantor_attaches_the_package_and_confirms(app_client, settings, t
     assert "waiting_for" not in s
     assert [p.suffix for p in settings.submissions_dir.glob(f"{out['id']}.*")] == [".zip"]
     r = sign_in(app_client, token)
-    assert r.status_code == 200 and "published as entrylib:" in r.text, r.text
+    assert r.status_code == 200 and "published as the entry entrylib:" in r.text, r.text
     published = app_client.get(f"/api/submissions/{out['id']}").json()["published"]
     key = published.split(":", 1)[1].split("@")[0]
     files = list((settings.published_dir).rglob("results.csv"))

@@ -15,7 +15,7 @@ NOTICE = {"date": "2026-11-12", "reason_code": "correction", "statement": "Adds 
 
 def corrected(changes, version=3):
     doc = json.loads((EXAMPLES / "published-native.json").read_text(encoding="utf-8"))
-    doc["paper"].update({"id": "entrylib:2026.000003", "version": version, "status": "corrected",
+    doc["entry"].update({"id": "entrylib:2026.000003", "version": version, "status": "corrected",
                          "status_notice": dict(NOTICE), "changes": changes})
     return doc
 
@@ -33,9 +33,9 @@ def test_what_counts_as_a_change_of_claims():
 
 
 def test_tag_and_notice_agree():
-    p = corrected([{"op": "add", "path": "/paper/summary", "value": "x"}])["paper"]
+    p = corrected([{"op": "add", "path": "/paper/summary", "value": "x"}])["entry"]
     assert ">updated</span>" in site._status(p) and "<strong>Updated</strong>" in site._notice(p)
-    p = corrected([{"op": "replace", "path": "/claims/0/statement", "value": "x"}])["paper"]
+    p = corrected([{"op": "replace", "path": "/claims/0/statement", "value": "x"}])["entry"]
     assert ">corrected</span>" in site._status(p) and "<strong>Corrected</strong>" in site._notice(p)
 
 
@@ -46,7 +46,7 @@ def test_cards_tag_only_papers_whose_claims_were_corrected():
     assert ">corrected</span>" in site._cards([doc], corrected={"entrylib:2026.000003"})   # an earlier version did
     assert "status-" not in site._cards([doc], corrected=set())
     retracted = copy.deepcopy(doc)
-    retracted["paper"]["status"] = "retracted"
+    retracted["entry"]["status"] = "retracted"
     assert ">retracted</span>" in site.card(retracted)
 
 
@@ -61,13 +61,13 @@ def test_the_home_page_tags_a_paper_whose_claims_were_corrected(env):
     ctx, tmp = env
     concept, _ = publish(write(tmp, example()), **ctx)
     doc = example()
-    doc["paper"]["id"] = concept
+    doc["entry"]["id"] = concept
     doc["claims"][0]["statement"] = doc["claims"][0]["statement"].rstrip(".") + " in every run."
-    doc["paper"]["correction_reason"] = "The first claim omitted that it held in every run."
+    doc["entry"]["correction_reason"] = "The first claim omitted that it held in every run."
     publish(write(tmp, doc, "v2.claimset.json"), **{**ctx, "today": dt.date(2026, 11, 5)})
     assert history.corrected_concepts(ctx["conn"]) == {concept}
-    doc["paper"]["summary"] = "A summary in plain words."
-    doc["paper"]["correction_reason"] = "Adds a summary."
+    doc["study"]["summary"] = "A summary in plain words."
+    doc["entry"]["correction_reason"] = "Adds a summary."
     publish(write(tmp, doc, "v3.claimset.json"), **{**ctx, "today": dt.date(2026, 11, 6)})
     home = (ctx["published_dir"] / "index.html").read_text()
     assert '<span class="status status-neutral">corrected</span> · v3' in home

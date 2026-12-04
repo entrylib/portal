@@ -51,8 +51,8 @@ def test_consent_page_shows_the_claims(app_client):
     r = app_client.get(f"/consent/{token}")
     assert r.status_code == 200
     doc = example()
-    assert doc["paper"]["title"] in r.text and GUARANTOR in r.text
-    first = next(c["statement"] for c in doc["claims"] if c["id"] == doc["paper"]["contributions"][0])
+    assert doc["study"]["title"] in r.text and GUARANTOR in r.text
+    first = next(c["statement"] for c in doc["claims"] if c["id"] == doc["study"]["contributions"][0])
     text = re.sub(r"<[^>]+>", "", r.text)                                    # the page shows terms by their words
     assert re.sub(r"\[\[D\d+:([^\]]*)\]\]", r"\1", first) in text and "Confirm: sign in with ORCID" in r.text
 
@@ -65,7 +65,7 @@ def test_the_consent_page_previews_the_paper(app_client):
     bar = page.index('class="preview-bar"')
     assert bar < page.index('class="cs-page entry preview"') and bar < page.index("Confirm: sign in with ORCID")
     assert "Preview, not published yet" in page[bar:bar + 300]
-    assert 'data-view="paper"' in page and 'id="claims"' in page and 'class="panel"' in page   # the paper view
+    assert 'data-view="write-up"' in page and 'id="claims"' in page and 'class="panel"' in page   # the paper view
     assert "0000.000000" not in page                                          # the placeholder ID is never shown
     assert "By confirming, you state" in page and "responsible researcher" in page
     assert "under the licence you chose for it, " in page and "nothing personal or confidential" in page
@@ -76,7 +76,7 @@ def test_the_consent_page_previews_the_paper(app_client):
     assert 'href="/p/' not in page.split('class="cs-page')[1].split("</article>")[0].replace(
         'href="/p/2026.', "")                                                 # nothing links to a published page
     record = app_client.get(f"/consent/{token}", params={"view": "record"}).text
-    assert 'id="principal"' in record and 'data-view="paper"' not in record   # the record's sections
+    assert 'id="principal"' in record and 'data-view="write-up"' not in record   # the record's sections
     assert f'href="/consent/{token}?view=record" aria-current="page"' in record
     assert "Confirm: sign in with ORCID" in record and "By confirming, you state" in record
 
@@ -86,7 +86,7 @@ def test_the_preview_links_what_only_the_record_holds_to_its_record():
     as a published paper view's leads to /p/<id>/record."""
     from portal import site
     doc = example()
-    html = site.preview_page(doc, base_url="", bar="", statement="", view="paper", paper_href="/consent/t",
+    html = site.preview_page(doc, base_url="", bar="", statement="", view="write-up", writeup_href="/consent/t",
                              record_href="/consent/t?view=record")
     assert 'href="/consent/t?view=record#E1"' in html and 'href="#E1"' not in html
 
@@ -110,7 +110,7 @@ def test_your_submissions_opens_after_a_sign_in(app_client):
 
 def test_submitted_text_is_escaped(app_client):
     doc = example()
-    doc["paper"]["title"] = "Seasonality <script>alert(1)</script> in retail sales"
+    doc["study"]["title"] = "Seasonality <script>alert(1)</script> in retail sales"
     _, token = submit(app_client, doc)
     r = app_client.get(f"/consent/{token}")
     assert "<script>alert(1)</script>" not in r.text and "&lt;script&gt;" in r.text
@@ -119,7 +119,7 @@ def test_submitted_text_is_escaped(app_client):
 def test_the_guarantor_confirms_and_the_claimset_is_published(app_client, settings):
     out, token = submit(app_client)
     r = sign_in(app_client, token)
-    assert r.status_code == 200 and "published as entrylib:" in r.text, r.text
+    assert r.status_code == 200 and "published as the entry entrylib:" in r.text, r.text
     s = app_client.get(f"/api/submissions/{out['id']}").json()
     assert s["state"] == "published" and s["published"].endswith("@v1")
     assert s["guarantors"] == [{"orcid": GUARANTOR, "confirmed": True}]
@@ -155,12 +155,12 @@ def test_a_consent_signin_is_never_taken_for_another_kind(app_client, monkeypatc
         monkeypatch.undo()
         state = urllib.parse.parse_qs(urllib.parse.urlparse(r.headers["location"]).query)["state"][0]
         r = app_client.get("/consent/callback", params={"state": state, "code": GUARANTOR})
-        assert r.status_code == 200 and "published as entrylib:" in r.text, r.text
+        assert r.status_code == 200 and "published as the entry entrylib:" in r.text, r.text
 
 
 def _new_title(tag):
     doc = example()
-    doc["paper"]["title"] += f" ({tag})"
+    doc["study"]["title"] += f" ({tag})"
     return doc
 
 
@@ -185,7 +185,7 @@ def test_expired_submission_cannot_be_confirmed(app_client, settings):
 
 def titled(n):
     doc = example()
-    doc["paper"]["title"] = f"{doc['paper']['title']} {n}"
+    doc["study"]["title"] = f"{doc['study']['title']} {n}"
     return doc
 
 
@@ -202,7 +202,7 @@ def test_weekly_limit_on_new_claimsets(app_client, monkeypatch):
     assert "Not accepted: the limit is reached" in text and "up to 2 new claimsets in any seven days" in text
     assert "2 published in the last seven days and 0 waiting" in text and "You can submit again from" in text
     from portal import site
-    assert "publish up to 2 new claimsets in any seven days" in site.fixed_page("agents", "https://e.org")
+    assert "publish up to 2 new entries in any seven days" in site.fixed_page("agents", "https://e.org")
 
 
 def test_waiting_submissions_count_and_confirmation_is_refused_over_the_limit(app_client, monkeypatch):
@@ -226,8 +226,8 @@ def test_correction_by_the_guarantor(app_client):
     sign_in(app_client, token)
     concept = app_client.get(f"/api/submissions/{out['id']}").json()["published"].split("@")[0]
     doc = example()
-    doc["paper"]["id"] = concept
-    doc["paper"]["correction_reason"] = "The first claim's statement omitted that it held in every run."
+    doc["entry"]["id"] = concept
+    doc["entry"]["correction_reason"] = "The first claim's statement omitted that it held in every run."
     doc["claims"][0]["statement"] = doc["claims"][0]["statement"].rstrip(".") + " in every run."
     out2, token2 = submit(app_client, doc)
     assert out2["kind"] == "correction"
@@ -245,8 +245,8 @@ def test_weekly_limit_on_new_versions(app_client, monkeypatch):
 
     def correction(words):
         doc = example()
-        doc["paper"]["id"] = concept
-        doc["paper"]["correction_reason"] = f"The first claim's statement omitted that it held {words}."
+        doc["entry"]["id"] = concept
+        doc["entry"]["correction_reason"] = f"The first claim's statement omitted that it held {words}."
         doc["claims"][0]["statement"] = doc["claims"][0]["statement"].rstrip(".") + f" {words}."
         return doc
     _, token2 = submit(app_client, correction("in every run"))
@@ -265,8 +265,8 @@ def test_correction_by_someone_else_is_refused(app_client):
     sign_in(app_client, token)
     concept = app_client.get(f"/api/submissions/{out['id']}").json()["published"].split("@")[0]
     doc = example()
-    doc["paper"]["id"] = concept
-    doc["paper"]["correction_reason"] = "A correction by another person."
+    doc["entry"]["id"] = concept
+    doc["entry"]["correction_reason"] = "A correction by another person."
     g = next(c for c in doc["contributors"] if "guarantor" in c["positions"])
     g["orcid"] = "0000-0002-1825-0097"
     r = app_client.post("/api/submissions", content=json.dumps(doc).encode(),

@@ -23,7 +23,7 @@ function lines(items) {
 // What the assistant that wrote the file is asked to do with what EntryLib found, with the findings after it: one
 // block to paste back to it. The text is on the page already, so the copy happens within the click.
 function forAssistant(errors, warnings) {
-  const rules = `following the specification and the skills (${location.origin}/skills/) and the paper, never from ` +
+  const rules = `following the specification and the skills (${location.origin}/skills/) and the study, never from ` +
     "memory";
   let text;
   if (errors.length) {
@@ -71,7 +71,7 @@ document.getElementById("form").addEventListener("submit", async (event) => {
   button.disabled = true;
   show([el("p", "Checking…")]);
   const isZip = file.name.toLowerCase().endsWith(".zip");
-  const query = document.getElementById("new_paper").checked ? "?new_paper=true" : "";
+  const query = document.getElementById("new_entry").checked ? "?new_entry=true" : "";
   try {
     const response = await fetch("/api/submissions" + query, {
       method: "POST",
@@ -90,9 +90,9 @@ document.getElementById("form").addEventListener("submit", async (event) => {
           "small"));
       }
       show(nodes);
-      // A claimset with the title of one the guarantor already has: offer to submit it as a different paper.
-      if (response.status === 409 && /new_paper/.test(body.error || "")) {
-        document.getElementById("new_paper_row").hidden = false;
+      // A claimset with the title of one the guarantor already has: offer to submit it as a different study.
+      if (response.status === 409 && /new_entry/.test(body.error || "")) {
+        document.getElementById("new_entry_row").hidden = false;
       }
       return;
     }

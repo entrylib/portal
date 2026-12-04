@@ -1,4 +1,4 @@
-"""The paper view of a claimset (design §7.4, *Paper view*; paper.py): the claims in reading order, each with what
+"""The write-up of an entry (design §7.4, *Write-up*; writeup.py): the claims in reading order, each with what
 supports it, from the fields the format defines; a file without the new ones is shown without them."""
 
 import copy
@@ -8,7 +8,7 @@ from pathlib import Path
 
 import claimset
 
-from portal import chrome, page_css, paper, site
+from portal import chrome, page_css, site, writeup
 
 BASE = "https://entrylib.test"
 NATIVE = json.loads((Path(claimset.__file__).parent / "data" / "examples" / "submission-native.json")
@@ -78,7 +78,7 @@ def proofs():
 
 
 def view(doc):
-    out = paper.render(doc, "/p/2026.000099/record", file_url=lambda a: "/f/" + a["uri"])
+    out = writeup.render(doc, "/p/2026.000099/record", file_url=lambda a: "/f/" + a["uri"])
     return {sid: block for sid, _t, _n, block in out["sections"]}, out
 
 
@@ -132,7 +132,7 @@ def test_the_other_claims_that_bear_on_a_claim_with_their_rows_and_figures():
     doc = proofs()
     del doc["claims"][3]["relations"][0]["results"]                     # without results: a line, no box
     plain = view(doc)[0]["claims"]
-    assert "pv-beside" not in plain and "Supported by" in plain and "Elsewhere in this paper" in plain
+    assert "pv-beside" not in plain and "Supported by" in plain and "Elsewhere in this entry" in plain
     doc = proofs()                                  # results recorded one by one, not in a table: a box too
     e4 = next(e for e in doc["evidence"] if e["id"] == doc["claims"][3]["support"][0]["evidence"])
     e4["results"] = [{"id": "R1", "variable": "the count", "value": 7}, {"id": "R2", "variable": "other", "value": 9}]
@@ -148,7 +148,7 @@ def test_the_other_claims_that_bear_on_a_claim_with_their_rows_and_figures():
 def test_a_scope_is_written_with_its_formulae():
     doc = proofs()
     doc["claims"][3]["scope"] = {"population": "two cases", "conditions": "errors with $s=0.32$"}
-    c4 = article(site.paper_page(doc, base_url=BASE, listing=[{"version": 1, "date": "2026-11-17"}]), "C4")
+    c4 = article(site.writeup_page(doc, base_url=BASE, listing=[{"version": 1, "date": "2026-11-17"}]), "C4")
     scope = c4.split("<dt>Scope</dt><dd>")[1].split("</dd>")[0]
     assert "<math>" in scope and "$s=0.32$" not in scope
 
@@ -159,7 +159,7 @@ def test_a_name_and_a_check_are_written_with_their_formulae():
     c["name"] = "The $\\mathrm{MSE}_h$ likelihood"
     c["checks"] = [{"by": doc["contributors"][0]["id"], "outcome": "confirmed", "extent": "full",
                     "notes": "Derived $s_1^2$ by hand.", "resolution": "Rechecked at $h = 2$."}]
-    page = site.paper_page(doc, base_url=BASE, listing=[{"version": 1, "date": "2026-11-17"}])
+    page = site.writeup_page(doc, base_url=BASE, listing=[{"version": 1, "date": "2026-11-17"}])
     c4 = article(page, c["id"])
     assert "$\\mathrm{MSE}_h$" not in c4 and "$s_1^2$" not in c4 and "$h = 2$" not in c4
     assert c4.count("<math>") >= 3                                # the name, the note and the resolution
@@ -182,17 +182,17 @@ def test_a_table_is_open_only_when_small_and_of_the_claims_main_evidence():
     """Design §7.4, *Tables*: under a claim, a table of its main evidence (its first support entry's) with fewer than
     10 rows stays open; a longer one, or one of other evidence, starts closed under a line with its ID, description
     and size."""
-    c4 = article(site.paper_page(proofs(), base_url=BASE, listing=[{"version": 1}]), "C4")
+    c4 = article(site.writeup_page(proofs(), base_url=BASE, listing=[{"version": 1}]), "C4")
     assert '<div class="cs-table" id="E4.T1">' in c4 and "cs-table-fold" not in c4
     doc = proofs()
     doc["evidence"][3]["tables"][0]["rows"] = [{"id": f"r{i}", "label": [f"case {i}"], "values": [i]}
                                                for i in range(1, 17)]
-    c4 = article(site.paper_page(doc, base_url=BASE, listing=[{"version": 1}]), "C4")
+    c4 = article(site.writeup_page(doc, base_url=BASE, listing=[{"version": 1}]), "C4")
     assert ('<details class="cs-table-fold"><summary>E4.T1 · The target by case <span class="cs-size">'
             '(16 rows × 1 column)</span></summary><div class="cs-table cs-table-long" id="E4.T1">') in c4
     doc = proofs()                                  # the same small table, of evidence that is not the claim's main
     doc["claims"][3]["support"].insert(0, {"kind": "cited", "target": "Earlier work, 2020."})
-    c4 = article(site.paper_page(doc, base_url=BASE, listing=[{"version": 1}]), "C4")
+    c4 = article(site.writeup_page(doc, base_url=BASE, listing=[{"version": 1}]), "C4")
     assert '<details class="cs-table-fold"><summary>E4.T1 · The target by case' in c4
     js = chrome._static("page.js").read_text(encoding="utf-8")
     assert 'el.closest("details.cs-table-fold")' in js              # opening the page at a row opens its table
@@ -203,7 +203,7 @@ def test_figures_belong_to_their_evidence_before_its_tables():
     """Design §7.4: a figure stands in its evidence, before the evidence's tables, under a claim as on the record;
     the paper view has no block of the paper's figures at its top (removed 20 November 2026)."""
     listing = [{"version": 1, "date": "2026-11-17"}]
-    page = site.paper_page(proofs(), base_url=BASE, listing=listing)
+    page = site.writeup_page(proofs(), base_url=BASE, listing=listing)
     assert "pv-paper-figures" not in page and 'id="gal-paper"' not in page
     head = page[:page.index('class="pv-opening"')]
     assert "<img" not in head and "<figure" not in head                  # the page opens with its header, no images
@@ -275,7 +275,7 @@ def test_what_the_file_holds_is_escaped():
 def test_the_pages_and_the_switch_between_them():
     doc = proofs()
     listing = [{"version": 1, "date": "2026-11-17"}]
-    page = site.paper_page(doc, base_url=BASE, listing=listing)
+    page = site.writeup_page(doc, base_url=BASE, listing=listing)
     assert '<link rel="canonical" href="https://entrylib.test/p/2026.000099">' in page
     assert '<a href="/p/2026.000099" aria-current="page"' in page and '<a href="/p/2026.000099/record" title=' in page
     for kind in ("application/json", "text/plain", "application/x-bibtex"):     # what a program is pointed to
@@ -284,7 +284,7 @@ def test_the_pages_and_the_switch_between_them():
     assert anchors - held <= {"content"}, anchors - held      # nothing links to what the page does not hold
     assert 'href="/p/2026.000099/record#E3"' in page                # what only the record holds is linked there
     for sid in ('id="summary"', 'id="claims"', 'id="limitations"', 'id="versions"',
-                'class="cs-page entry" data-view="paper"', 'class="cs-claim-page" href="/p/2026.000099/C3"'):
+                'class="cs-page entry" data-view="write-up"', 'class="cs-claim-page" href="/p/2026.000099/C3"'):
         assert sid in page, sid
     # the claims by name in the contents, folded until asked for: a paper may have dozens
     assert ('<details class="pv-toc-fold"><summary>The claims by name</summary><ol class="pv-toc"><li><a href="#C1">'
@@ -292,7 +292,7 @@ def test_the_pages_and_the_switch_between_them():
     assert "<details class=\"pv-toc-fold\" open" not in page
     # what a program is given at the claimset's address does not depend on the view (design §7.1): the server's
     # rules look at the address, and the page still tells an assistant where the overview is
-    assert f"Read {BASE}/p/2026.000099, a research paper" in page and "/p/2026.000099@v1.txt" in page
+    assert f"Read {BASE}/p/2026.000099, a research entry" in page and "/p/2026.000099@v1.txt" in page
     caddy = (Path(site.__file__).parents[2] / "deploy" / "Caddyfile").read_text(encoding="utf-8")
     assert "rewrite @assistant /p/{re.paper.1}/overview.read.html" in caddy                 # the overview (§7.1)
     assert "rewrite @wants_text /p/{re.paper.1}/overview.txt" in caddy
@@ -313,7 +313,7 @@ def test_highlights_are_marked_where_they_stand_not_listed():
     doc = proofs()
     doc["paper"]["highlights"] = ["C3", "D1"]
     listing = [{"version": 1, "date": "2026-11-17"}]
-    page = site.paper_page(doc, base_url=BASE, listing=listing)
+    page = site.writeup_page(doc, base_url=BASE, listing=listing)
     assert 'id="highlights"' not in page and 'href="#highlights"' not in page       # no section in the paper view
     c3, c1 = article(page, "C3"), article(page, "C1")
     assert '<span class="pv-how pv-key">key claim</span>' in c3 and "pv-key" not in c1[:c1.index("</h3>")]
@@ -322,23 +322,23 @@ def test_highlights_are_marked_where_they_stand_not_listed():
     record = site.claimset_page(doc, base_url=BASE, listing=listing)
     assert 'id="highlights"' in record                                              # the record keeps the section
     plain = proofs()                                                                # no highlights: nothing marked
-    assert "pv-key" not in site.paper_page(plain, base_url=BASE, listing=listing)
+    assert "pv-key" not in site.writeup_page(plain, base_url=BASE, listing=listing)
 
 
 def test_the_page_prints_whole_and_the_manuscript_is_linked():
     listing = [{"version": 1, "date": "2026-11-17"}]
-    page = site.paper_page(proofs(), base_url=BASE, listing=listing)
+    page = site.writeup_page(proofs(), base_url=BASE, listing=listing)
     assert ('<button type="button" class="button-quiet pv-print" aria-label="Print or save as PDF" '
-            'title="Print or save as PDF: the whole paper, every proof open" hidden>PDF</button>') in page
+            'title="Print or save as PDF: the whole entry, every proof open" hidden>PDF</button>') in page
     assert ('<p class="pv-print-id">entrylib:2026.000099@v1 · <a href="https://entrylib.test/p/2026.000099@v1">'
             'https://entrylib.test/p/2026.000099@v1</a></p>') in page          # on paper: the link to this version
     assert "pv-print-score" not in page                                    # no scores given: no line
     from portal import scores as scoring
     scored = scoring.compute(None, proofs())
     if scored:                                                             # with the rubric: the split, in one line
-        line = site.paper_page(proofs(), base_url=BASE, listing=listing, scores=scored)
+        line = site.writeup_page(proofs(), base_url=BASE, listing=listing, scores=scored)
         line = line.split('<p class="pv-print-score">')[1].split("</p>")[0]
-        assert line.startswith(f"<strong>Support: {scored['paper']['score']}/100</strong> (EntryLib rubric ")
+        assert line.startswith(f"<strong>Support: {scored['claimset']['score']}/100</strong> (EntryLib rubric ")
         assert "points lost: Evidence " in line and "Open problems " in line and "Checks the record" in line
         assert "To fix" not in line and "<a" not in line                   # no explanations, no links
     assert "as its authors wrote it" not in page                          # no manuscript: the button alone
@@ -346,14 +346,14 @@ def test_the_page_prints_whole_and_the_manuscript_is_linked():
     files = "https://entrylib.test/p/2026.000099/v1/files/"
     doc["artefacts"] += [{"id": "A3", "kind": "proof", "uri": files + "proofs.md", "description": "The proofs."},
                          {"id": "A4", "kind": "proof", "uri": files + "proofs.pdf", "description": "The same, as PDF."}]
-    page = site.paper_page(doc, base_url=BASE, listing=listing)
+    page = site.writeup_page(doc, base_url=BASE, listing=listing)
     head = page.split('<article class="cs-body">')[0].split('<template id="artefacts-help">')[0]
     assert "proofs.pdf" not in head                  # the page itself is that document (the Files pop-up lists it)
     assert site.own_document(doc) is None
     doc["artefacts"].append({"id": "A5", "kind": "manuscript", "uri": files + "paper.PDF", "description": "The paper."})
     assert site.own_document(doc) == ("The paper as its authors wrote it", files + "paper.PDF")
-    assert f'<a class="button-quiet" href="{files}paper.PDF">The paper as its authors wrote it</a>' in site.paper_page(
-        doc, base_url=BASE, listing=listing)
+    link = f'<a class="button-quiet" href="{files}paper.PDF">The paper as its authors wrote it</a>'
+    assert link in site.writeup_page(doc, base_url=BASE, listing=listing)
     for uri in ("files/paper.pdf", "javascript:alert(1)//x.pdf", files + "paper.docx", None, 3):
         assert site.own_document({"artefacts": [{"id": "A1", "kind": "manuscript", "uri": uri}]}) is None, uri
     css = chrome._static("site.css").read_text(encoding="utf-8")
@@ -367,8 +367,8 @@ def test_one_column_of_text_and_a_rail_with_the_panel_and_the_contents():
     """Design §7.4, *One column of text*: the header with the Summary, then the rail (the panel and directly under
     it the contents), then the claims; the record keeps its layout."""
     listing = [{"version": 1, "date": "2026-11-17"}]
-    page = site.paper_page(proofs(), base_url=BASE, listing=listing)
-    main = page.split('<div class="cs-page entry" data-view="paper">')[1]
+    page = site.writeup_page(proofs(), base_url=BASE, listing=listing)
+    main = page.split('<div class="cs-page entry" data-view="write-up">')[1]
     order = [main.index(s) for s in ('<div class="cs-header entry-header">', '<div class="pv-opening">',
                                      '<div class="entry-rail"><aside class="panel"', "</aside><nav class=\"cs-toc\"",
                                      '</nav></div><article class="cs-body">')]
@@ -379,7 +379,7 @@ def test_one_column_of_text_and_a_rail_with_the_panel_and_the_contents():
     assert '<a href="#claims">' in rail and 'id="summary"' in main and 'id="claims"' in main
     record = site.claimset_page(proofs(), base_url=BASE, listing=listing)
     # the record has the same rail (design §7.4, *The record*): the panel, and under it the contents
-    assert '<div class="cs-page entry" data-rail>' in record and 'data-view="paper"' not in record
+    assert '<div class="cs-page entry" data-rail>' in record and 'data-view="write-up"' not in record
     assert '<div class="entry-rail"><aside class="panel"' in record and '</aside><nav class="cs-toc"' in record
     css = chrome._static("site.css").read_text(encoding="utf-8")
     wide = css.split(".entry-rail > .toc-bar { grid-area: bar; }")[1].split("@media (max-width: 1100px)")[0]
@@ -395,25 +395,25 @@ def test_one_column_of_text_and_a_rail_with_the_panel_and_the_contents():
 def test_three_buttons_in_one_row_under_the_byline():
     """Design §7.4, *Three buttons*: PDF, Ask your AI, and the reading view of this version as a file."""
     listing = [{"version": 1, "date": "2026-11-17"}]
-    page = site.paper_page(proofs(), base_url=BASE, listing=listing)
+    page = site.writeup_page(proofs(), base_url=BASE, listing=listing)
     head = page.split('<div class="cs-header entry-header">')[1].split('<div class="pv-opening">')[0]
     row = head.split('<div class="ask-row">')[1].split("</div>")[0]
     assert re.findall(r"<(button|a) [^>]*>([^<]+)</", row) == [
-        ("button", "PDF"), ("button", "Ask your AI about this paper"), ("a", "Text file for AI")]
+        ("button", "PDF"), ("button", "Ask your AI about this entry"), ("a", "Text file for AI")]
     assert row.endswith('<a class="button-quiet" href="/p/2026.000099@v1.txt" download="entrylib-2026.000099-v1.txt" '
-                        'title="The whole paper as plain text, to attach when your assistant cannot open the address">'
+                        'title="The whole entry as plain text, to attach when your assistant cannot open the address">'
                         'Text file for AI</a>')
     assert 'class="button" data-copy="ask-message"' in row and row.count(" hidden>") == 2   # shown by the script
     assert page.count("pv-print\"") == 1 and "pv-document" not in page    # one print button; no manuscript, no line
     # what each button does is its tooltip; no line under the row, and the message is not shown (design §7.4)
-    assert 'title="Copies a message with this paper&#x27;s address, to paste into ChatGPT, Claude or Gemini"' in row
+    assert 'title="Copies a message with this entry&#x27;s address, to paste into ChatGPT, Claude or Gemini"' in row
     assert "ask-note" not in head and "The message</summary>" not in head
     assert '<span class="ask-message" id="ask-message" hidden>Read ' in head
     # the record: the same row without the PDF button, which is the paper view's
     record = site.claimset_page(proofs(), base_url=BASE, listing=listing)
     row = record.split('<div class="ask-row">')[1].split("</div>")[0]
     assert re.findall(r"<(button|a) [^>]*>([^<]+)</", row) == [
-        ("button", "Ask your AI about this paper"), ("a", "Text file for AI")]
+        ("button", "Ask your AI about this entry"), ("a", "Text file for AI")]
     assert 'href="/p/2026.000099@v1.txt" download="entrylib-2026.000099-v1.txt"' in row
     assert "pv-print" not in record
     # a claim's page: the claim's own reading view
@@ -433,7 +433,7 @@ def test_the_claims_stand_under_the_papers_sections():
     doc["paper"]["sections"] = [{"title": "The weighted median", "claims": ["C3", "C1"]},
                                 {"title": "Computed", "claims": ["C4"]}]
     listing = [{"version": 1, "date": "2026-11-17"}]
-    page = site.paper_page(doc, base_url=BASE, listing=listing)
+    page = site.writeup_page(doc, base_url=BASE, listing=listing)
     claims = page.split('<article class="cs-body">')[1]
     order = re.findall(r'<h2 class="pv-sec" id="(sec-\d)">([^<]+)</h2>|<article class="pv-claim" id="(C\d)"', claims)
     # the sections' order, not the IDs' nor the proofs'; a claim no section holds follows under a heading of its own
@@ -460,7 +460,7 @@ def test_the_claims_stand_under_the_papers_sections():
     assert nav.count('href="#C') == 4 and "The claims by name" not in nav and "pv-toc-fold" not in nav
     assert '<li><a href="#C1"><span class="pv-toc-id">C1</span> <span>The term depends on the ratio' in nav
     # no sections: the contents as before, one folded list of every claim by name
-    plain = site.paper_page(proofs(), base_url=BASE, listing=listing)
+    plain = site.writeup_page(proofs(), base_url=BASE, listing=listing)
     assert 'class="pv-sec"' not in plain and lead in plain and "a proved claim comes after" not in plain
     assert 'data-close="Close all proofs">Open all proofs</button></p>' in plain          # the button stays
     for new in ("pv-toc-parts", "pv-toc-sec", "pv-toc-go", "Go to this section"):
@@ -475,11 +475,11 @@ def test_the_claims_stand_under_the_papers_sections():
                                 + "</ol></details></li>") in nav
     broken = proofs()                                                             # what is not a section is left out
     broken["paper"]["sections"] = [{"title": "", "claims": ["C1"]}, "C2", {"title": "Real", "claims": ["C9", "C5"]}]
-    assert 'class="pv-sec"' not in site.paper_page(broken, base_url=BASE, listing=listing)
+    assert 'class="pv-sec"' not in site.writeup_page(broken, base_url=BASE, listing=listing)
     escaped = proofs()
     escaped["paper"]["sections"] = [{"title": "<b>Bold</b>", "claims": ["C1", "C2", "C3", "C4"]}]
     escaped["claims"][0]["name"] = 'A <i>name</i> & "quoted"'
-    page = site.paper_page(escaped, base_url=BASE, listing=listing)
+    page = site.writeup_page(escaped, base_url=BASE, listing=listing)
     nav = page.split('<nav class="cs-toc"')[1].split("</nav>")[0]
     assert '<h2 class="pv-sec" id="sec-1">&lt;b&gt;Bold&lt;/b&gt;</h2>' in page and "<b>Bold" not in page
     assert ("<summary>&lt;b&gt;Bold&lt;/b&gt;</summary>" in nav
@@ -540,7 +540,7 @@ def test_written_with_the_claimset(tmp_path):
     p = tmp_path / "p"
     assert 'class="pv-claim" id="C3"' in (p / "2026.000099.html").read_text(encoding="utf-8")   # people: the paper
     record = (p / "2026.000099" / "record.html").read_text(encoding="utf-8")
-    assert 'class="pv-claim"' not in record and 'id="evidence"' in record and 'data-view="paper"' not in record
+    assert 'class="pv-claim"' not in record and 'id="evidence"' in record and 'data-view="write-up"' not in record
     assert record == (p / "2026.000099@v1.html").read_text(encoding="utf-8")    # a version's page is its record
 
 
@@ -548,8 +548,8 @@ def test_the_example_of_the_format():
     if NATIVE is None:
         return
     doc = copy.deepcopy(NATIVE)
-    doc["paper"].update({"id": "entrylib:2026.000098", "version": 1, "date": "2026-11-17"})
-    page = site.paper_page(doc, base_url=BASE, listing=[{"version": 1}])
+    doc["entry"] = {"id": "entrylib:2026.000098", "version": 1, "date": "2026-11-17"}
+    page = site.writeup_page(doc, base_url=BASE, listing=[{"version": 1}])
     assert 'class="pv-claim" id="C2"' in page and 'id="C1"' in page     # C1, an assumption, in Assumptions
     assert page.index('id="claims"') < page.index('id="assumptions"')
 
@@ -576,7 +576,7 @@ def test_a_step_written_as_bare_latex_is_a_formula():
     e["steps"][0]["statement"] = first
     e["steps"][1]["statement"] = second
     listing = [{"version": 1, "date": "2026-11-17"}]
-    for page in (site.paper_page(doc, base_url=BASE, listing=listing),
+    for page in (site.writeup_page(doc, base_url=BASE, listing=listing),
                  site.claimset_page(doc, base_url=BASE, listing=listing)):
         shown = re.sub(r"<annotation.*?</annotation>", "", page, flags=re.S)   # the TeX kept in the MathML
         assert "\\mu_1" not in shown and page.count('<span class="cs-step-math"><math') >= 2
@@ -602,7 +602,7 @@ def test_an_agent_is_named_with_its_model():
     doc["contributors"].append({"id": "P9", "type": "agent", "name": "Claude Code", "positions": ["author"],
                                 "system": {"name": "Claude <Code>"}, "models": [{"model": "M3", "role": "sole"}],
                                 "credit_roles": ["software"]})
-    page = site.paper_page(doc, base_url=BASE, listing=[{"version": 1, "date": "2026-11-17"}])
+    page = site.writeup_page(doc, base_url=BASE, listing=[{"version": 1, "date": "2026-11-17"}])
     assert "Model &lt;b&gt;" in page and "Model <b>" not in page                                  # escaped
     assert 'title="Run in Claude &lt;Code&gt;"' in page and "in Claude &lt;Code&gt;</span>" in page   # hover; fold
 
@@ -637,10 +637,10 @@ def test_every_orcid_carries_the_id_icon():
     """The iD icon beside every ORCID iD on a paper's page, the co-authors' as the responsible researcher's; only
     the researcher's says it was verified."""
     doc = copy.deepcopy(NATIVE)
-    doc["paper"].update({"id": "entrylib:2026.000001", "version": 1})
+    doc["entry"] = {"id": "entrylib:2026.000001", "version": 1}
     doc["contributors"].append({"id": "AC9", "type": "human", "name": "B. Coauthor", "orcid": "0000-0002-1825-0097",
                                 "positions": ["coauthor"]})
-    page = site.paper_page(doc, base_url=BASE, listing=[{"version": 1}])
+    page = site.writeup_page(doc, base_url=BASE, listing=[{"version": 1}])
     assert '<a class="orcid" href="https://orcid.org/0000-0002-1825-0097">' in page
     css = chrome._static("site.css").read_text(encoding="utf-8")
     rule = re.search(r"\n\.orcid, \.orcid-verified \{([^}]*)\}", css)
@@ -652,7 +652,7 @@ def test_a_claim_heading_takes_its_score_colour_and_links_its_page():
     score in its title; the whole heading, label and name, links to the claim's page; the tags stay outside."""
     doc = proofs()
     scores = {"claims": {"C1": {"score": 94, "band": "high"}, "C3": {"score": 55, "band": "low"}}}
-    out = paper.render(doc, "/p/2026.000099/record", scores=scores, claim_url=lambda cid: f"/p/2026.000099/{cid}")
+    out = writeup.render(doc, "/p/2026.000099/record", scores=scores, claim_url=lambda cid: f"/p/2026.000099/{cid}")
     claims = {sid: block for sid, _t, _n, block in out["sections"]}["claims"]
     c1, c3 = article(claims, "C1"), article(claims, "C3")
     assert '<span class="pv-head-text band-high" title="Support 94, well supported">' in c1
@@ -671,7 +671,7 @@ def test_a_claim_in_the_contents_takes_its_heading_colour():
     title; a claim without a score keeps the ink."""
     doc = proofs()
     scores = {"claims": {"C1": {"score": 94, "band": "high"}, "C3": {"score": 55, "band": "low"}}}
-    _opening, nav, _body, _view = site._paper_body(doc, {}, "/p/2026.000099/record", "", scores=scores)
+    _opening, nav, _body, _view = site._writeup_body(doc, {}, "/p/2026.000099/record", "", scores=scores)
     assert '<a href="#C1" class="band-high" title="Support 94, well supported"><span class="pv-toc-id">C1' in nav
     assert '<a href="#C3" class="band-low" title="Support 55, weakly supported"><span class="pv-toc-id">C3' in nav
     assert '<a href="#C2"><span class="pv-toc-id">C2' in nav

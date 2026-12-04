@@ -22,7 +22,7 @@ def test_the_score_says_what_it_measures(env):
     assert f"<h2>{score_html.NAME}</h2>" in page and score_html.CAPTION in page
     assert '<ul class="dot-list small">' in page and "dot-key" not in page        # named dots; no colour key
     panel = page.split('<aside class="panel"')[1].split("</aside>")[0]
-    assert re.search(r'<p class="small score-why"><a href="#score" data-popup="score-paper">Why \d+\?</a></p>', panel)
+    assert re.search(r'<p class="small score-why"><a href="#score" data-popup="score-entry">Why \d+\?</a></p>', panel)
     assert "Conflicts of interest</h2>" in panel and "principal claim" not in panel.split("score-why")[0]
     assert not any(f">{w}<" in page.split('<aside class="panel"')[1][:3000] for w in score_html.BANDS.values())
     files = page.split('<h2>Files</h2>')[1].split("</div>")[0]            # one row of files (design §7.4)
@@ -32,7 +32,7 @@ def test_the_score_says_what_it_measures(env):
     assert "no close match on EntryLib" not in page                     # says nothing while the library is small
     home = (out / "index.html").read_text()
     assert "Checks the record, not the science" not in home or "not peer review" in home
-    assert "<h3>See what a paper really shows</h3>" in home and "Start here" not in home and "publish →" not in home
+    assert "<h3>See what a study really shows</h3>" in home and "Start here" not in home and "publish →" not in home
 
 
 def test_maths_outside_the_page_view_is_rendered():
@@ -46,7 +46,7 @@ def test_maths_outside_the_page_view_is_rendered():
 
 def test_status_and_counts(env):
     doc = example()
-    doc["paper"].update({"id": "entrylib:2026.000001", "version": 1, "date": "2026-11-10", "status": "active"})
+    doc["entry"].update({"id": "entrylib:2026.000001", "version": 1, "date": "2026-11-10", "status": "active"})
     doc["warrants"] = [{"id": "W1", "text": "An argument.", "premises": []}]
     assert "1 piece of evidence and 1 argument" in site.card(doc) or "pieces of evidence and 1 argument" in \
         site.card(doc)
@@ -67,10 +67,10 @@ def test_read_is_newest_first_and_search_counts():
     assert q.sort == "newest" and "sort=" not in q.url()
     assert read.Query.parse({"sort": "support"}).url().endswith("sort=support")
     assert read.Query.parse({"sort": "reliability"}).sort == "support"       # the name before 16 November 2026
-    found = site.search_page("x", "claims", {"results": [{"paper": "entrylib:2026.000001", "claim": "C1",
+    found = site.search_page("x", "claims", {"results": [{"entry": "entrylib:2026.000001", "claim": "C1",
                                                          "statement": "$a$", "version": 1}]})
     assert "1 claim</p>" in found and "<math" in found
-    assert 'href="/all">browse all papers</a>' in site.search_page("x", "papers", {"results": []})
+    assert 'href="/all">browse all entries</a>' in site.search_page("x", "entries", {"results": []})
 
 
 def test_not_found_is_a_page_for_people_and_json_for_programs(app_client):
@@ -85,8 +85,8 @@ def test_not_found_is_a_page_for_people_and_json_for_programs(app_client):
 def test_labels_and_the_submit_page(app_client):
     assert "Your submissions</h1>" in app_client.get("/confirm", follow_redirects=True).text   # old address, one page
     page = app_client.get("/submit").text
-    assert page.index("Publish a paper</h1>") < page.index("Waiting for your confirmation")
-    assert '<p id="new_paper_row" hidden>' in page
+    assert page.index("Publish a study</h1>") < page.index("Waiting for your confirmation")
+    assert '<p id="new_entry_row" hidden>' in page
     agents = app_client.get("/agents").text if app_client.get("/agents").status_code == 200 else ""
     assert not agents or 'data-copy="mcp-url"' in agents
 
@@ -138,7 +138,7 @@ def test_the_byline_tells_people_from_tools():
     shown = site.byline("guarantor", [g])
     assert shown.startswith("Responsible researcher: ") and "<b>" not in shown and "ORCID verified" in shown
     assert site.byline("source_authors", [g]) is None                   # the package's line for a source paper
-    doc["paper"]["id"] = "entrylib:2026.000001"
+    doc["entry"]["id"] = "entrylib:2026.000001"
     header = site.render(doc)["header"]
     assert "Responsible researcher: " in header and "Guarantor: " not in header
 
@@ -153,7 +153,7 @@ def test_how_to_read_is_written_once():
 
 def test_cards_say_how_an_entry_was_made_in_words():
     doc = example()
-    doc["paper"].update({"id": "entrylib:2026.000001", "version": 1, "date": "2026-11-10", "status": "active"})
+    doc["entry"].update({"id": "entrylib:2026.000001", "version": 1, "date": "2026-11-10", "status": "active"})
     top = site.card(doc).split('<p class="card-top">')[1].split("</p>")[0] if 'class="card-top"' in site.card(doc) \
         else site.card(doc)
     assert any(f'<span class="origin">{w}</span>' in top for w in site.ORIGIN_WORDS.values())
@@ -197,12 +197,12 @@ def test_before_you_confirm_is_a_checklist_on_publish_a_paper(app_client):
 
 def test_a_summary_leads_the_card_and_the_description():
     doc = example()
-    doc["paper"].update({"id": "entrylib:2026.000001", "version": 1, "date": "2026-11-10", "status": "active",
-                         "summary": "Method  M forecasts\nbetter, with error $e_t$ lower."})
+    doc["entry"].update({"id": "entrylib:2026.000001", "version": 1, "date": "2026-11-10", "status": "active"})
+    doc["study"]["summary"] = "Method  M forecasts\nbetter, with error $e_t$ lower."
     card = site.card(doc)
     assert 'class="card-claim card-summary"' in card and "<math" in card
     assert site._lead_text(doc) == "Method M forecasts better, with error et lower."
-    del doc["paper"]["summary"]
+    del doc["study"]["summary"]
     assert "card-summary" not in site.card(doc)
 
 
@@ -229,14 +229,21 @@ def test_the_convert_page():
 # Round 5: vocabulary, headline, the rest of the audit
 
 def test_one_word_for_what_readers_see():
+    """Design §2, principle 8: a reader sees an entry, the published form of a study; "paper" names only a source
+    publication (one converted, or one a claimset restates)."""
     pages = Path(site.__file__).parent / "static" / "pages"
+    source = ("published paper", "a paper they wrote", "that paper", "a paper published", "paper's finding",
+              "your paper", "a paper published elsewhere",
+              "a paper you have written")
     for name in ("about.html", "home.html", "how-to-judge.html", "removal.html", "privacy.html"):
-        text = (pages / name).read_text().replace("machine-readable entries", "")
-        words = re.findall(r"\b(?:entry|entries|study|studies)\b", text, flags=re.I)
-        assert not words, (name, words)                  # "entries" lives on only in the library's name
-    assert 'for v, label in (("claimsets", "Papers")' in Path(read.__file__).read_text()
+        text = " ".join((pages / name).read_text().split())
+        for phrase in source:
+            text = text.replace(phrase, "")
+        assert not re.findall(r"\bpapers?\b", text, flags=re.I), name
+    assert 'for v, label in (("entries", "Entries")' in Path(read.__file__).read_text()
     home = (pages / "home.html").read_text()
-    assert "<h1>Research papers you can check claim by claim</h1>" in home and 'class="home-score"' not in home
+    assert "<h1>Research you can check claim by claim</h1>" in home and 'class="home-score"' not in home
+    assert "Each research entry" in home and "open standard" in home and "complements journals" in home
 
 
 def test_the_contents_count_evidence_and_arguments_apart():
@@ -250,7 +257,7 @@ def test_the_contents_count_evidence_and_arguments_apart():
 def test_about_has_a_glossary_preservation_and_the_early_stage():
     about = site.fixed_page("about", BASE)
     assert 'id="glossary"' in about and "<dt>Argument (W1, W2…)</dt>" in about
-    assert "If it closes, papers stay" in about and "Opened on 9 November 2026" in about
+    assert "If it closes, entries stay" in about and "Opened on 9 November 2026" in about
     assert "<strong>No funding yet</strong>" in about                              # who pays, and what if it closes
     assert "Only the address entrylib.org would stop" in about
     assert '<details class="more" id="glossary">' in about and 'href="#glossary"' in about  # folded, in the contents
@@ -293,7 +300,7 @@ def test_the_page_takes_its_order_and_names_from_the_site():
 
 def test_an_older_package_gets_the_same_page():
     doc = example()
-    doc["paper"]["summary"] = "In plain words, with $x_t$."
+    doc["study"]["summary"] = "In plain words, with $x_t$."
     old = _parts(brief=("In brief", '<ul class="cs-brief"><li>C1</li></ul>'), context=("Context", "X"))
     body, shown = site.page_sections(old, doc)                           # claimset 0.41.9: In brief, no summary
     assert [s[:2] for s in shown] == [("summary", "Summary"), ("brief", "Highlights"), ("context", "Context")]
@@ -301,14 +308,14 @@ def test_an_older_package_gets_the_same_page():
     replaced = _parts(brief=("In brief", '<p class="cs-summary">S</p>'))  # claimset 0.41.10-11: summary In brief
     body, shown = site.page_sections(replaced, doc)
     assert [s[0] for s in shown] == ["summary"] and body.count("cs-summary") == 1
-    del doc["paper"]["summary"]
+    del doc["study"]["summary"]
     body, shown = site.page_sections(_parts(brief=("In brief", "<ul></ul>")), doc)
     assert [s[:2] for s in shown] == [("brief", "Highlights")] and 'id="summary"' not in body
 
 
 def test_a_real_page_starts_with_its_summary_or_its_highlights(env):
     doc = example()
-    doc["paper"]["summary"] = "In plain words."
+    doc["study"]["summary"] = "In plain words."
     out, page = page_of(env, doc)
     body = (out / "p" / KEY / "record.html").read_text().split('<article class="cs-body">')[1]
     assert body.startswith('<section class="cs-section" id="summary">') and "In brief" not in body
@@ -344,7 +351,7 @@ def test_novelty_opens_its_explanation(env):
 
 def test_a_paper_its_authors_prepared_says_so():
     doc = example()
-    doc["paper"].update({"id": "entrylib:2026.000001", "version": 1, "date": "2026-11-10", "status": "active"})
+    doc["entry"].update({"id": "entrylib:2026.000001", "version": 1, "date": "2026-11-10", "status": "active"})
     assert "Written as a claimset" in site.card(doc) or "Made with the lab" in site.card(doc)
     doc["artefacts"] = list(doc.get("artefacts") or []) + [
         {"id": "AR99", "kind": "manuscript", "uri": "https://doi.org/10.1/x", "description": "The article, 2025"}]
@@ -379,7 +386,7 @@ def _people_lines(doc):
 
 def test_a_paper_its_authors_converted_names_every_author():
     doc = example()
-    doc["paper"]["id"] = "entrylib:2026.000001"
+    doc["entry"]["id"] = "entrylib:2026.000001"
     doc["artefacts"].append({"id": "A9", "kind": "manuscript", "uri": "https://doi.org/10.1/x",
                              "availability": {"level": "public"}})
     doc["contributors"].append({"id": "P9", "type": "human", "name": "Co Author", "positions": ["contributor"]})
@@ -392,7 +399,7 @@ def test_a_paper_its_authors_converted_names_every_author():
 
 def test_supervisors_and_contributors_are_named():
     doc = example()
-    doc["paper"]["id"] = "entrylib:2026.000001"
+    doc["entry"]["id"] = "entrylib:2026.000001"
     doc["contributors"] += [{"id": "P7", "type": "human", "name": "Co Writer", "positions": ["coauthor"]},
                             {"id": "P8", "type": "human", "name": "Sue Pervisor", "positions": ["supervisor"]},
                             {"id": "P9", "type": "human", "name": "Con Tributor", "positions": ["contributor"]}]
@@ -467,7 +474,7 @@ def test_fixed_pages_share_the_paper_layout_and_the_site_parts():
     base = chrome.base_url()
     for name in site.PAGES:
         page = site.fixed_page(name, base)
-        assert 'class="cs-page entry page-text" data-view="paper"' in page, name
+        assert 'class="cs-page entry page-text" data-view="write-up"' in page, name
         assert '<nav class="cs-toc"' in page and 'class="toc-top"' in page, name
         head = page.split('class="cs-header entry-header page-head">')[1].split("</div>")[0]
         assert "<h1>" in head and 'class="for-ai"' in head, name                 # the title and the AI line on top
@@ -530,9 +537,9 @@ def test_the_home_page_is_short_and_says_what_each_visitor_gets():
     assert ".recent .card-summary { -webkit-line-clamp: 2;" in css
     docs = [example() for _ in range(chrome.RECENT + 1)]
     for n, d in enumerate(docs):
-        d["paper"]["id"] = f"entrylib:2026.{n + 1:06d}"
+        d["entry"]["id"] = f"entrylib:2026.{n + 1:06d}"
     page = site.home(docs)
-    assert page.count('<article class="card') == chrome.RECENT and 'href="/all">All papers \u2192</a>' in page
+    assert page.count('<article class="card') == chrome.RECENT and 'href="/all">All entries \u2192</a>' in page
 
 
 def test_only_the_address_table_keeps_its_first_column_on_one_line():

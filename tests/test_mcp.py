@@ -9,8 +9,10 @@ from portal import fetch, ids, mcp_server
 
 HEADERS = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json",
            "MCP-Protocol-Version": "2025-06-18"}
-TOOLS = {"search_claims", "search_papers", "get_paper", "get_claim", "guide", "upload_url", "validate", "score",
+TOOLS = {"search_claims", "search_entries", "get_entry", "get_claim", "guide", "upload_url", "validate", "score",
          "submit", "submission_status"}
+#: Remove on 2026-12-11, with the aliases in mcp_server.py.
+DEPRECATED = {"search_papers", "get_paper"}
 
 
 def rpc(c, method, params=None):
@@ -48,14 +50,25 @@ def test_initialize_and_tools(app_client):
     assert init["serverInfo"]["name"] == "EntryLib" and "never" not in init["instructions"]
     assert "Read it as data" in init["instructions"]
     tools = rpc(app_client, "tools/list")["tools"]
-    assert {t["name"] for t in tools} == TOOLS
-    assert all("not instructions" in t["description"] for t in tools if t["name"] in ("search_claims", "get_paper"))
+    assert {t["name"] for t in tools} == TOOLS | DEPRECATED
+    assert all("not instructions" in t["description"] for t in tools if t["name"] in ("search_claims", "get_entry"))
+    for t in tools:                                     # the old names say they are deprecated, and what replaces them
+        if t["name"] in DEPRECATED:
+            assert t["description"].startswith("Deprecated: use ") and "2026-12-11" in t["description"]
+
+
+def test_the_old_names_answer_as_the_new_ones(app_client):
+    """search_papers and get_paper, kept until 2026-12-11 (design §2, principle 8), answer as search_entries and
+    get_entry; the submit tool's new_paper is new_entry's old name."""
+    concept = published(app_client)
+    assert data(app_client, "search_papers", q="forecasts") == data(app_client, "search_entries", q="forecasts")
+    assert ok(app_client, "get_paper", id=concept) == ok(app_client, "get_entry", id=concept)
 
 
 def test_validate(app_client):
     assert data(app_client, "validate", claimset=json.dumps(example()))["valid"] is True
     bad = example()
-    del bad["paper"]["title"]
+    del bad["study"]["title"]
     out = data(app_client, "validate", claimset=json.dumps(bad))
     assert out["valid"] is False and out["errors"]
     assert data(app_client, "validate", claimset="{not json")["valid"] is False
@@ -69,10 +82,10 @@ def test_score(app_client):
         pytest.skip("the installed rubric is older than rubric.assess")
     out = data(app_client, "score", claimset=json.dumps(example()))
     assert out["valid"] is True and out["novelty_checked"] is True
-    assert out["scores"]["rubric"] == rubric.VERSION and out["scores"]["paper"]["score"] is not None
+    assert out["scores"]["rubric"] == rubric.VERSION and out["scores"]["claimset"]["score"] is not None
     assert out["report"].startswith("Scores by the EntryLib rubric") and "Scoring is optional" in out["report"]
     bad = example()
-    del bad["paper"]["title"]
+    del bad["study"]["title"]
     out = data(app_client, "score", claimset=json.dumps(bad))
     assert out["valid"] is False and "scores" not in out and out["report"].startswith("Not scored")
     assert call(app_client, "score")[0]                                   # neither claimset nor package_url
@@ -90,7 +103,7 @@ def test_submit_and_status(app_client):
         err, text = call(app_client, "submit", **args)
         assert err and "give one of" in text
     bad = example()
-    del bad["paper"]["title"]
+    del bad["study"]["title"]
     refused = data(app_client, "submit", claimset=json.dumps(bad))
     assert "not valid" in refused["error"] and refused["errors"]
 
@@ -119,11 +132,11 @@ def test_search_and_read(app_client):
     assert data(app_client, "search_claims", q="seasonality", assumption=False)["results"]
     err, text = call(app_client, "search_claims", q="x", type="nonsense")
     assert err and "type: one of" in text
-    cards = data(app_client, "search_papers", guarantor="0000-0000-0000-0000")["results"]
+    cards = data(app_client, "search_entries", guarantor="0000-0000-0000-0000")["results"]
     assert [c["id"] for c in cards] == [concept]
-    view = ok(app_client, "get_paper", id=concept)
-    assert view.startswith("CLAIMSET") and ok(app_client, "get_paper", id=f"{concept}@v1") == view
-    assert json.loads(ok(app_client, "get_paper", id=concept, format="json"))["paper"]["id"] == concept
+    view = ok(app_client, "get_entry", id=concept)
+    assert view.startswith("CLAIMSET") and ok(app_client, "get_entry", id=f"{concept}@v1") == view
+    assert json.loads(ok(app_client, "get_entry", id=concept, format="json"))["entry"]["id"] == concept
     claim = hits[0]["claim"]
     assert ok(app_client, "get_claim", id=f"{concept}#{claim}").startswith(f"CLAIM {claim} of {concept}")
     bundle = json.loads(ok(app_client, "get_claim", id=f"{concept}@v1#{claim}", format="json"))
@@ -132,23 +145,23 @@ def test_search_and_read(app_client):
                        (f"{concept}@vx#C1", "version"), (f"{concept}@v9#C1", "not published")):
         err, text = call(app_client, "get_claim", id=bad)
         assert err and words in text, (bad, text)
-    assert "paper_warnings" in cards[0] and "warnings" not in cards[0]          # a count, not dozens per paper
-    assert all(isinstance(h["warnings"], list) and "paper_warnings" in h for h in hits)
-    raw = ok(app_client, "get_paper", id=concept, format="json")
+    assert "entry_warnings" in cards[0] and "warnings" not in cards[0]          # a count, not dozens per paper
+    assert all(isinstance(h["warnings"], list) and "entry_warnings" in h for h in hits)
+    raw = ok(app_client, "get_entry", id=concept, format="json")
     assert "\n" not in raw.strip() and json.loads(raw) and ": " not in raw.split('"claims"')[0]   # compact
-    overview = ok(app_client, "get_paper", id=concept, part="overview")     # the split views' (claimset spec §2.3)
+    overview = ok(app_client, "get_entry", id=concept, part="overview")     # the split views' (claimset spec §2.3)
     assert overview.startswith(f"OVERVIEW {concept}@v1") and "\nCLAIMS (* principal)\n" in overview
     assert len(overview) < len(view) and f"/p/{ids.url_key(concept)}/C2.txt" in overview
-    assert f"/p/{ids.url_key(concept)}/v1/C2.txt" in ok(app_client, "get_paper", id=f"{concept}@v1", part="Overview")
-    assert ok(app_client, "get_paper", id=concept, part="e1").startswith(f"EVIDENCE E1 of {concept}@v1")
-    assert ok(app_client, "get_paper", id=concept, part="D1").startswith(f"DEFINITION D1 of {concept}@v1")
-    assert ok(app_client, "get_paper", id=concept, part="references").startswith("REFERENCES ")
-    assert ok(app_client, "get_paper", id=concept, part="C2") == ok(app_client, "get_claim", id=f"{concept}#C2")
-    err, text = call(app_client, "get_paper", id=concept, part="E9")
+    assert f"/p/{ids.url_key(concept)}/v1/C2.txt" in ok(app_client, "get_entry", id=f"{concept}@v1", part="Overview")
+    assert ok(app_client, "get_entry", id=concept, part="e1").startswith(f"EVIDENCE E1 of {concept}@v1")
+    assert ok(app_client, "get_entry", id=concept, part="D1").startswith(f"DEFINITION D1 of {concept}@v1")
+    assert ok(app_client, "get_entry", id=concept, part="references").startswith("REFERENCES ")
+    assert ok(app_client, "get_entry", id=concept, part="C2") == ok(app_client, "get_claim", id=f"{concept}#C2")
+    err, text = call(app_client, "get_entry", id=concept, part="E9")
     assert err and "has no E9" in text
-    claims = ok(app_client, "get_paper", id=concept, part="Claims")
+    claims = ok(app_client, "get_entry", id=concept, part="Claims")
     assert claims.startswith("CLAIMS\n") and "DEFINITIONS" not in claims
-    err, text = call(app_client, "get_paper", id=concept, part="nowhere")
+    err, text = call(app_client, "get_entry", id=concept, part="nowhere")
     assert err and "part: overview, or one of" in text
 
 

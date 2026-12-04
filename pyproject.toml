@@ -4,19 +4,19 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "portal"
-version = "0.24.1"
-description = "EntryLib: the portal that publishes claimsets, research papers written for LLM readers."
+version = "0.25.0"
+description = "EntryLib: the registry where claimsets, studies written for LLM readers, become accountable entries."
 readme = "README.md"
 license = {text = "Apache-2.0"}
 requires-python = ">=3.12"
 authors = [{name = "Claimset contributors"}]
 dependencies = [
-  # EntryLib's pages for a claimset (the paper view and the record), shared with `claimset preview` (design §7.1).
-  "entrylib-pages>=0.5.0",
+  # EntryLib's pages for an entry (the write-up and the record), shared with `claimset preview` (design §7.1).
+  "entrylib-pages>=0.6.0",
   # The claimset package is the single source of the format's rules: the portal calls it, never reimplements it.
   # From PyPI, not pinned: the portal works with whatever claimset it is given, at least portal.MIN_CLAIMSET. On the
   # server claimset is updated on its own, without rebuilding the portal (design §10).
-  "claimset>=0.45.3",
+  "claimset>=0.47.0",
   "fastapi>=0.115",
   "uvicorn[standard]>=0.30",
   "psycopg[binary,pool]>=3.3.8",
@@ -29,7 +29,7 @@ dependencies = [
 [project.optional-dependencies]
 dev = ["pytest>=8", "httpx>=0.28.1", "ruff>=0.6"]
 # EntryLib's scoring rubric (design §7.6), from PyPI: without it the pages show "–" for scores.
-scores = ["entrylib-rubric>=0.4"]
+scores = ["entrylib-rubric>=0.9.1"]
 
 [project.scripts]
 portal = "portal.cli:main"

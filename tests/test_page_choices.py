@@ -25,7 +25,7 @@ def with_people(**changes):
 
 def doc(**paper):
     d = copy.deepcopy(NATIVE)
-    d["paper"].update(paper)
+    d["study"].update(paper)
     return d
 
 
@@ -135,7 +135,7 @@ class TestEntryLibIdentifiers(unittest.TestCase):
 
     def test_in_text_and_relations(self):
         d = copy.deepcopy(NATIVE)
-        d["paper"]["summary"] = "The results test the recommendations of entrylib:2026.000008."
+        d["study"]["summary"] = "The results test the recommendations of entrylib:2026.000008."
         c2 = next(c for c in d["claims"] if c["id"] == "C2")
         c2["relations"] = [{"type": "supports", "target": "entrylib:2026.000008@v2#C29", "id_type": "claimset",
                             "note": "C29 states that squared error is consistent for the mean."}]

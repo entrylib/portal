@@ -27,16 +27,19 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import claimset
+from claimset.pages import FORMAT
 from claimset.revision import raw_patch
 from claimset.validate import (
+    entry_of,
     is_relative_uri,
     local_targets,
+    study_of,
     validate,
     validate_path,
     with_verifiability,
 )
 
-from . import ids, indexnow
+from . import ids, indexnow, shape
 from .indexer import index_version
 from .registry import dump
 from .screening import SCREENING_VERSION
@@ -108,16 +111,16 @@ def prepare(source, *, conn, registry, store, classifier, today=None, concept=No
     with tempfile.TemporaryDirectory() as tmp:
         doc, payload = load_submission(source, tmp)
         if local_targets(doc):
-            raise PublishError("references to unpublished papers of the author's repository (id_type "
-                               "claimset_local) cannot be published yet; publish the cited paper first and cite "
-                               "it by its identifier")
-        paper = doc["paper"]
+            raise PublishError("references to unpublished claimsets of the author's repository (id_type "
+                               "claimset_local) cannot be published yet; publish the cited claimset first and cite "
+                               "its entry by its identifier")
+        named = entry_of(doc).get("id")
 
         # 2. identifier and version
         previous = None
-        if "id" in paper:
-            concept = paper["id"]
-            row = conn.execute("SELECT folder, current_version FROM papers WHERE concept_id = %s",
+        if named is not None:
+            concept = named
+            row = conn.execute("SELECT folder, current_version FROM entries WHERE concept_id = %s",
                                (concept,)).fetchone()
             if row is None:
                 raise PublishError(f"a correction names {concept}, which is not published here")
@@ -151,12 +154,12 @@ def prepare(source, *, conn, registry, store, classifier, today=None, concept=No
 
         # 4. platform fields
         published = with_verifiability(published, rep.computed)    # claimset spec §5
-        p = published["paper"]
+        s, p = shape.writable(published)                     # the study and the entry (paper before v0.47)
         p["id"] = concept
         p["version"] = version
         p["date"] = today.isoformat()
         proposed = proposed_subfield(doc)                   # claimset spec §3.1: the agent may propose it
-        p["classification"] = {**(p.get("classification") or {}), "subfield": proposed or cls.subfield,
+        s["classification"] = {**(s.get("classification") or {}), "subfield": proposed or cls.subfield,
                                "topics": list(cls.topics)}
         if previous is None:
             p["status"] = "active"
@@ -194,10 +197,10 @@ def prepare(source, *, conn, registry, store, classifier, today=None, concept=No
 
 
 def proposed_subfield(doc):
-    """The OpenAlex subfield the submission proposes (`paper.classification.subfield`), normalised, if it is one;
-    the guarantor saw it on the consent page and confirmed it. None otherwise: the classifier's is used."""
-    from .site import subfield_name
-    cls = (doc.get("paper") or {}).get("classification")
+    """The OpenAlex subfield the submission proposes (`study.classification.subfield`, `paper.…` before claimset
+    v0.47), normalised, if it is one; the guarantor saw it on the consent page and confirmed it. None otherwise: the
+    classifier's is used."""
+    cls = study_of(doc).get("classification")
     sub = cls.get("subfield") if isinstance(cls, dict) else None
     if not isinstance(sub, str):
         return None
@@ -205,7 +208,7 @@ def proposed_subfield(doc):
     if not m:
         return None
     norm = f"openalex:subfields/{m.group(1)}"
-    return norm if subfield_name({"paper": {"classification": {"subfield": norm}}}) else None
+    return norm if FORMAT.subfield_name(norm) else None
 
 
 def publish(source, *, conn, registry, store, classifier, published_dir, base_url, today=None):

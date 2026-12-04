@@ -13,8 +13,9 @@ TODAY = dt.date(2026, 11, 4)
 def example(name="submission-native.json"):
     from importlib import resources
     doc = json.loads((resources.files("claimset") / "data" / "examples" / name).read_text(encoding="utf-8"))
-    if "status" not in doc["paper"]:    # a submission proposes its subfield; claimset < 0.44.5's examples had none
-        doc["paper"].setdefault("classification", {}).setdefault("subfield", "openalex:subfields/1803")
+    entry = doc.setdefault("entry", {})       # a first submission may leave it out; tests write its fields into it
+    if "status" not in entry:                 # a submission proposes its subfield
+        doc["study"].setdefault("classification", {}).setdefault("subfield", "openalex:subfields/1803")
     return doc
 
 

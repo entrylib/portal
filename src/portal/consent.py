@@ -14,7 +14,7 @@ buttons, and, besides, everything else they submitted and guarantee.
                                        is unknown, expired or used
     complete_ticket(conn, ticket, orcid) -> Outcome, as complete()
     cancel_ticket(conn, ticket, submissions_dir) -> Outcome: cancelled, or why not
-    history(conn, orcid)            -> the rest of what `orcid` submitted, and the claimsets they guarantee
+    history(conn, orcid)            -> the rest of what `orcid` submitted, and the entries they guarantee
     open_session(conn, orcid, name) -> a sign-in session's token: Your submissions opens without signing in again
     session(conn, token)            -> (orcid, name) of a live session, or None;  close_session(conn, token)
     listing_for(conn, orcid, dir)   -> the pending submissions naming `orcid`, as listing(), for a live session
@@ -34,8 +34,9 @@ import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from claimset.pages import FORMAT
 from claimset.render import render
-from claimset.validate import with_verifiability
+from claimset.validate import entry_of, study_of, with_verifiability
 
 from . import latex, limits, previews
 from .publish import load_submission
@@ -122,12 +123,12 @@ def _page_parts(path):
     """What the consent page and Your submissions show of a pending submission's file."""
     with tempfile.TemporaryDirectory() as tmp:
         doc, _ = load_submission(path, tmp)
-    paper = doc.get("paper") or {}
+    study, entry = study_of(doc), entry_of(doc)
     claims = {c.get("id"): c for c in doc.get("claims") or [] if isinstance(c, dict)}
-    return dict(title=paper.get("title", ""), licence=paper.get("licence", ""),
-                principal=[claims[c].get("statement", "") for c in paper.get("contributions") or [] if c in claims],
+    return dict(title=study.get("title", ""), licence=study.get("licence", ""),
+                principal=[claims[c].get("statement", "") for c in study.get("contributions") or [] if c in claims],
                 n_claims=len(claims), reading_view=render(doc), subfield=_subfield_line(doc),
-                correction_reason=paper.get("correction_reason"), based_on=paper.get("based_on"),
+                correction_reason=entry.get("correction_reason"), based_on=entry.get("based_on"),
                 package_files=packaged_files(doc),
                 doc=with_verifiability(doc))               # as it will be published, for the preview
 
@@ -158,10 +159,10 @@ def complete(conn, state, orcid, now=None):
 def _confirm(conn, token_hash_, orcid, now):
     """Confirm for the guarantor whose consent token has this hash, if `orcid` is theirs; inside a transaction."""
     g = conn.execute(
-        "SELECT g.submission_id, g.orcid, s.state, s.kind, s.target, s.title_key, s.new_paper, s.expires,"
+        "SELECT g.submission_id, g.orcid, s.state, s.kind, s.target, s.title_key, s.new_entry, s.expires,"
         " s.waiting_package FROM submission_guarantors g JOIN submissions s ON s.id = g.submission_id"
         " WHERE g.token_hash = %s FOR UPDATE OF s", (token_hash_,)).fetchone()
-    sid, expected, sub_state, kind, target, key, new_paper, expires, waiting = g
+    sid, expected, sub_state, kind, target, key, new_entry, expires, waiting = g
     if orcid != expected:
         return Outcome("wrong_person", f"you signed in as {orcid}, but this claimset names {expected} as its "
                                        f"guarantor; only the guarantor can confirm it", sid)
@@ -181,9 +182,9 @@ def _confirm(conn, token_hash_, orcid, now):
                     f"{limits.when(from_, now)}{later}.")
         return Outcome("limit", f"This claimset can't be confirmed yet: the limit is reached.\n\n{why}\n\n{then}",
                        sid)
-    same = None if kind != "new" or new_paper else duplicate(conn, key, [orcid], exclude=sid)
+    same = None if kind != "new" or new_entry else duplicate(conn, key, [orcid], exclude=sid)
     if same:                                            # confirmed twice in one window (design §4.5)
-        return Outcome("duplicate", f"this looks like a claimset already confirmed: {same}", sid)
+        return Outcome("duplicate", f"this looks like an entry already on EntryLib or already confirmed: {same}", sid)
     conn.execute("UPDATE submission_guarantors SET confirmed = %s WHERE token_hash = %s", (now, token_hash_))
     remaining = conn.execute("SELECT count(*) FROM submission_guarantors WHERE submission_id = %s"
                              " AND confirmed IS NULL", (sid,)).fetchone()[0]
@@ -295,8 +296,8 @@ def cancel_ticket(conn, ticket, submissions_dir, now=None):
 def history(conn, orcid, now=None, published_dir=None):
     """What /submissions shows besides the pending submissions waiting for `orcid`: {"others": submissions that wait
     for another guarantor or are being published, "closed": those closed in the last 14 days (with the reason),
-    "published": the current version of every claimset `orcid` guarantees, with its dates, its claims (all, and
-    principal; assumptions aside), its paper's score from the score file written with it (`published_dir`) and
+    "published": the current version of every entry `orcid` guarantees, with its dates, its claims (all, and
+    principal; assumptions aside), its score from the score file written with it (`published_dir`) and
     why it has no LaTeX draft (`no_draft`, latex.refusal; None when it has one)},
     each newest first."""
     now = now or dt.datetime.now(dt.UTC)
@@ -312,28 +313,30 @@ def history(conn, orcid, now=None, published_dir=None):
         "  AND NOT c.is_assumption),"
         " (SELECT count(*) FROM claims c WHERE c.concept_id = p.concept_id AND c.version = p.current_version"
         "  AND NOT c.is_assumption AND c.role = 'principal'),"
-        " (SELECT jsonb_build_object('paper', v.file->'paper', 'artefacts', v.file->'artefacts') FROM versions v"
+        " (SELECT jsonb_strip_nulls(jsonb_build_object('schema_version', v.file->'schema_version',"
+        "  'paper', v.file->'paper', 'study', v.file->'study', 'entry', v.file->'entry',"
+        "  'artefacts', v.file->'artefacts')) FROM versions v"
         "  WHERE v.concept_id = p.concept_id AND v.version = p.current_version)"
-        " FROM papers p WHERE %s = ANY(p.guarantors) ORDER BY p.updated DESC, p.concept_id DESC", (orcid,)).fetchall()
+        " FROM entries p WHERE %s = ANY(p.guarantors) ORDER BY p.updated DESC, p.concept_id DESC", (orcid,)).fetchall()
     return {"others": [x for x in subs if x["state"] in ("pending", "confirmed", "publishing") and
                        not (x["state"] == "pending" and x["confirmed"] is None)],
             "closed": [x for x in subs if x["state"] in ("refused", "expired")],
             "published": [dict(zip(("id", "version", "title", "status", "date", "first", "key", "claims",
-                                    "principal"), r[:9], strict=True), score=_paper_score(published_dir, r[6], r[1]),
+                                    "principal"), r[:9], strict=True), score=_entry_score(published_dir, r[6], r[1]),
                                no_draft=latex.refusal(r[9] or {}))
                           for r in published]}
 
 
-def _paper_score(published_dir, key, version):
-    """{score, band} of a version's paper, from its score file (indexer), or None."""
+def _entry_score(published_dir, key, version):
+    """{score, band} of a version of an entry, from its score file (indexer), or None."""
     if not published_dir:
         return None
     try:
         held = json.loads((Path(published_dir) / "p" / f"{key}@v{version}.score.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
-    paper = held.get("paper") if isinstance(held, dict) else None
-    return paper if isinstance(paper, dict) and paper.get("score") is not None else None
+    whole = held.get("claimset") if isinstance(held, dict) else None
+    return whole if isinstance(whole, dict) and whole.get("score") is not None else None
 
 
 def _comparable(doc):
@@ -427,10 +430,10 @@ def close_session(conn, token):
 def _subfield_line(doc):
     """What the guarantor is told about the subfield: the one the submission proposes, or that it is assigned."""
     from .publish import proposed_subfield
-    from .site import subfield_name
     sub = proposed_subfield(doc)
     if sub:
-        return (f"{subfield_name({'paper': {'classification': {'subfield': sub}}})} (proposed by the submission; "
+        return (f"{FORMAT.subfield_name(sub)} (proposed by the submission; "
                 f"by confirming you approve it. To change it, submit again with another subfield)")
-    return ("assigned at publication by EntryLib's classifier; to choose it, propose paper.classification.subfield "
-            "(an OpenAlex subfield) and submit again")
+    return ("assigned at publication by EntryLib's classifier; to choose it, propose study.classification.subfield "
+            "(paper.classification.subfield in a claimset of version 0.46 or earlier; an OpenAlex subfield) and "
+            "submit again")

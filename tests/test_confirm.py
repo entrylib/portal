@@ -44,7 +44,7 @@ def test_the_guarantor_confirms_without_the_link(app_client):
     assert "Cancel" in r.text and "Published</h2>" in r.text                      # the same page as /submissions
     [ticket] = tickets(r.text)
     r = confirm(app_client, ticket)
-    assert r.status_code == 200 and "published as entrylib:" in r.text, r.text
+    assert r.status_code == 200 and "published as the entry entrylib:" in r.text, r.text
     s = app_client.get(f"/api/submissions/{out['id']}").json()
     assert s["state"] == "published" and "confirm_url" not in s
     assert confirm(app_client, ticket).status_code == 400                          # used once
@@ -69,7 +69,7 @@ def test_a_listing_sign_in_is_used_once(app_client):
 def test_submitted_text_is_escaped(app_client):
     from publishing import example
     doc = example()
-    doc["paper"]["title"] = "Seasonality <script>alert(1)</script> in retail"
+    doc["study"]["title"] = "Seasonality <script>alert(1)</script> in retail"
     submit(app_client, doc)
     r = sign_in_at_confirm(app_client)
     assert "<script>alert(1)" not in r.text and "&lt;script&gt;" in r.text
@@ -98,7 +98,7 @@ def test_your_submissions(app_client):
     confirm(app_client, ticket, "cancel")
     published, _ = submit(app_client)
     [ticket] = tickets(sign_in_at_confirm(app_client).text)
-    assert "published as entrylib:" in confirm(app_client, ticket).text
+    assert "published as the entry entrylib:" in confirm(app_client, ticket).text
     submit(app_client, titled("Another study of seasonality"))
     page = sign_in_at(app_client, "submissions").text
     assert "Your submissions" in page and "Only you see this page" in page
@@ -110,7 +110,7 @@ def test_your_submissions(app_client):
     order = [page.index(f'<section class="cs-section" id="{s}">') for s in ("waiting", "published", "closed")]
     assert order == sorted(order)
     # the contents of every page, to the right of the text as on the paper view, with Top; the sections stay open
-    assert '<div class="entry-rail"><nav class="cs-toc"' in page and 'data-view="paper"' in page
+    assert '<div class="entry-rail"><nav class="cs-toc"' in page and 'data-view="write-up"' in page
     assert '<article class="cs-body" data-open>' in page
     menu = page[page.index('<nav class="cs-toc"'):page.index("</nav>", page.index('class="cs-toc'))]
     assert "On this page" in menu and 'href="#top">\u2191 Top</a>' in menu
@@ -130,7 +130,7 @@ def test_your_submissions(app_client):
                  'href="/p/2026.000001/record">Record', 'href="/p/2026.000001.txt">Text for AI'):
         assert part in row, part
     other = sign_in_at(app_client, "submissions", as_orcid="0000-0002-1825-0097").text
-    assert "Nothing waits for your confirmation" in other and "No paper names you" in other
+    assert "Nothing waits for your confirmation" in other and "No entry names you" in other
 
 
 def test_a_guarantors_page(app_client):
@@ -139,7 +139,7 @@ def test_a_guarantors_page(app_client):
     [ticket] = tickets(sign_in_at_confirm(app_client).text)
     confirm(app_client, ticket)
     r = app_client.get(f"/people/{GUARANTOR}")
-    assert r.status_code == 200 and "responsible researcher for 1 paper on EntryLib" in r.text
+    assert r.status_code == 200 and "responsible researcher for 1 entry on EntryLib" in r.text
     assert 'href="/p/2026.000001"' in r.text
     assert app_client.get("/people/0000-0002-1825-0097").status_code == 404
     assert app_client.get("/people/not-an-id").status_code == 404
@@ -156,7 +156,7 @@ def test_a_waiting_submission_reads_as_a_paper(app_client):
     """Design §4.2: its authors, size, summary and claims by name, then Open the preview before Confirm and publish."""
     from publishing import example
     doc = example()
-    doc["paper"]["summary"] = "Retail sales are seasonal, and method M forecasts them better than N."
+    doc["study"]["summary"] = "Retail sales are seasonal, and method M forecasts them better than N."
     doc["claims"][2]["name"] = "Method M improves accuracy"
     out, _ = submit(app_client, doc)
     page = signed_in(app_client).text
@@ -188,7 +188,7 @@ def test_the_preview_opens_with_the_session(app_client):
     consent_page = app_client.get(f"/consent/{token}").text
     signed_in(app_client)
     r = app_client.get(url)
-    assert r.status_code == 200 and "Preview, not published yet." in r.text and 'data-view="paper"' in r.text
+    assert r.status_code == 200 and "Preview, not published yet." in r.text and 'data-view="write-up"' in r.text
     assert _without_bar(r.text) == _without_bar(consent_page)                       # the same page
     bar = r.text[r.text.index('<div class="preview-bar"'):r.text.index('<div class="cs-page')]
     assert '<form method="post" action="/confirm"><input type="hidden" name="ticket"' in bar

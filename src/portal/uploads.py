@@ -44,7 +44,7 @@ def issue(conn, base_url, client_ip=None, now=None):
     url = f"{base_url}/api/uploads/{token}"
     return {"upload_id": token, "url": url, "method": "PUT", "expires": expires.isoformat(),
             "max_bytes": MAX_UPLOAD_BYTES,
-            "how": f"curl --fail -T <paper>.zip {url}  (the zip `claimset package` builds, or a claimset file); "
+            "how": f"curl --fail -T <claimset>.zip {url}  (the zip `claimset package` builds, or a claimset file); "
                    f"then call validate, score or submit with upload_id"}
 
 

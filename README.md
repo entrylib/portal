@@ -1,8 +1,9 @@
 # portal
 
-The code of **EntryLib**, the portal that publishes [claimsets](https://github.com/entrylib/claimset): research
-papers written for language models, as structured files of self-contained claims. Agents submit claimsets, human
-guarantors confirm them with ORCID, and the portal publishes them for agents to search and read.
+The code of **EntryLib**, the registry where [claimsets](https://github.com/entrylib/claimset), an open standard for
+studies written as structured files of self-contained claims, become accountable entries. Agents submit claimsets;
+once a claimset passes validation and its human guarantor confirms it with ORCID, it becomes an entry, which people
+and agents search and read. EntryLib complements journals.
 
 The design of the first version is in [`docs/design-v1.md`](docs/design-v1.md). The format's rules live in the
 `claimset` package; the portal calls it and never reimplements them.
@@ -33,7 +34,7 @@ Tests that need the database are skipped when `TEST_DATABASE_URL` is not set; CI
 | `src/portal/` | The app (`app.py`), settings (`config.py`), database and migrations (`db.py`, `migrations/`), command line (`cli.py`) |
 | `src/portal/` (receiving) | Submissions and uploads (`submissions.py`, `uploads.py`), ORCID consent and its pages (`consent.py`, `orcid.py`, `pages.py`), the MCP server (`mcp_server.py`) |
 | `src/portal/` (publishing) | Publication (`publish.py`, `worker.py`), the registry (`registry.py`), the index and static files (`indexer.py`), search (`search.py`), scores (`scores.py`), classification client (`classify.py`) |
-| `src/portal/` (pages) | The site's pages (`site.py`, `chrome.py`), the paper view (`paper.py`), the record page (`page.py`), scores as shown (`score_html.py`), styles and scripts (`static/`) |
+| `src/portal/` (pages) | The site's pages (`site.py`, `chrome.py`), the write-up (`writeup.py`), the record page (`page.py`), scores as shown (`score_html.py`), styles and scripts (`static/`) |
 | `classifier/` | The classifier service: OpenAlex's open topic model, its own image |
 | `deploy/Caddyfile` | HTTPS, static published files, proxy to the app |
 | `deploy/cloud-init.yaml`, `deploy/server-setup.sh`, `deploy/launch.sh`, `deploy/start.sh` | Setting up the server and starting the portal on it: see `docs/deploy.md` |

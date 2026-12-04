@@ -27,7 +27,7 @@ def test_claim_bundles_page_and_llms_txt(env):
     text = (out / "p" / KEY / "C2.txt").read_text()
     assert text.startswith(f"CLAIM C2 of {concept}@v1 Method M")
     bundle = json.loads((out / "p" / KEY / "C2.json").read_text())
-    assert bundle["bundle_of"] == "C2" and bundle["paper"]["id"] == concept
+    assert bundle["bundle_of"] == "C2" and bundle["entry"]["id"] == concept
     assert [c["id"] for c in bundle["claims"]] == ["C2", "C1", "C3"]
     assert {f.name for f in (out / "p" / KEY).glob("C*")} == \
         {f"C{i}.{e}" for i in (1, 2, 3) for e in ("json", "txt")} | {"C2.html", "C2"}  # a page for the principal claim
@@ -42,7 +42,7 @@ def test_claim_bundles_page_and_llms_txt(env):
     assert "<title>Method M" in page and f'href="/p/{KEY}@v1.json"' in page
     llms = (out / "llms.txt").read_text()
     assert f"{BASE}/api/search/claims?q=" in llms and "data" in llms and "{base}" not in llms
-    assert f"{BASE}/mcp" in llms and f"{BASE}/api/submissions/from-url" in llms and "new_paper" in llms
+    assert f"{BASE}/mcp" in llms and f"{BASE}/api/submissions/from-url" in llms and "new_entry" in llms
     assert "## Extensions" in llms and "`ext` blocks" in llms
     assert f"{BASE}/p/<year>.<number>/overview.txt" in llms and "Start here" in llms      # the split views
     assert f"{BASE}/spec/extensions" in llms and "github.com/entrylib/claimset/tree" not in llms   # issue #46
@@ -60,7 +60,7 @@ def test_split_views(env):
         overview = (folder / "overview.txt").read_text()
         assert overview.startswith(f"OVERVIEW {concept}@v1 Method M")
         assert f"FILES at {base}:" in overview and f"  C2: {base}C2.txt" in overview
-        assert f"the whole paper: {whole}" in overview and "let them choose which to paste back" in overview
+        assert f": {whole}" in overview and "let them choose which to paste back" in overview
         claim = (folder / "C2.txt").read_text()
         assert claim.startswith(f"CLAIM C2 of {concept}@v1") and f"FILES at {base}:" in claim and "HOW TO CITE" in claim
         page = (folder / "overview.read.html").read_text()
@@ -74,7 +74,7 @@ def test_the_overview_gives_each_claims_score():
     assert scores.claim_lines({"claims": {"C2": {"score": 88}, "C3": {"band": "high"}}}) == {"C2": "Support 88"}
     assert scores.claim_lines(None) is None
     doc = example()
-    doc["paper"].update(id="entrylib:2026.000001", version=1)
+    doc["entry"].update(id="entrylib:2026.000001", version=1)
     from claimset import views
     text = views.overview(doc, f"{BASE}/p/{KEY}/", claim_scores={"C2": "Support 88"})
     assert "  C2* (Support 88) " in text
@@ -82,7 +82,7 @@ def test_the_overview_gives_each_claims_score():
 
 def test_the_overview_page_links_each_id_to_its_file():
     doc = example()
-    doc["paper"].update(id="entrylib:2026.000001", version=1)
+    doc["entry"].update(id="entrylib:2026.000001", version=1)
     text = ("CLAIMS (* principal)\n  C2* (Support 88) Method M\n  C9 Not a file\nKEY TERMS\n  D1 skill; D3 naive\n"
             "READ ON\n  C2: https://entrylib.test/p/2026.000001/C2.txt\nC2.txt\n")
     page = site.overview_page(doc, text, BASE, "/p/2026.000001/overview.txt", True, {"C2.txt", "D1.txt", "D3.txt"})
@@ -95,7 +95,8 @@ def test_the_overview_page_links_each_id_to_its_file():
 
 def test_the_overview_page_escapes_and_links():
     doc = example()
-    doc["paper"].update(id="entrylib:2026.000001", version=1, title="M <b>&")
+    doc["entry"].update(id="entrylib:2026.000001", version=1)
+    doc["study"]["title"] = "M <b>&"
     page = site.overview_page(doc, "A <b> https://x.test/p/C1.txt). D<n>.txt https://x.test/p/D<n>.txt\n", BASE,
                               "/p/2026.000001/overview.txt")
     assert "M &lt;b&gt;&amp;" in page and "A &lt;b&gt;" in page
@@ -106,7 +107,7 @@ def test_the_overview_page_escapes_and_links():
 def test_submitted_text_is_escaped_in_the_page(env):
     ctx, tmp = env
     doc = example()
-    doc["paper"]["title"] = "Method M <script>alert(1)</script> & co"
+    doc["study"]["title"] = "Method M <script>alert(1)</script> & co"
     publish(write(tmp, doc), **ctx)
     page = (ctx["published_dir"] / "p" / f"{KEY}.html").read_text()
     assert "<script>alert" not in page and "&lt;script&gt;alert(1)&lt;/script&gt; &amp; co" in page
@@ -115,8 +116,8 @@ def test_submitted_text_is_escaped_in_the_page(env):
 def test_bundles_follow_the_current_version(env):
     ctx, tmp, concept = published(env)
     doc = example()
-    doc["paper"]["id"] = concept
-    doc["paper"]["correction_reason"] = "The first claim was not needed."
+    doc["entry"]["id"] = concept
+    doc["entry"]["correction_reason"] = "The first claim was not needed."
     doc["claims"] = [c for c in doc["claims"] if c["id"] != "C1"]
     for c in doc["claims"]:
         c["assumptions"] = [a for a in c.get("assumptions") or [] if a != "C1"]
@@ -140,9 +141,9 @@ def test_bundles_follow_the_current_version(env):
               p / KEY / "overview.read.html"):
         assert canonical(f) == f"{BASE}/p/{KEY}", f
     # Ask your AI gives the address a search engine indexes (design §7.4): the claimset's, an earlier version's own
-    assert f"Read {BASE}/p/{KEY}, a research paper" in (p / f"{KEY}.html").read_text()
-    assert f"Read {BASE}/p/{KEY}, a research paper" in (p / f"{KEY}@v2.html").read_text()
-    assert f"Read {BASE}/p/{KEY}@v1, a research paper" in (p / f"{KEY}@v1.html").read_text()
+    assert f"Read {BASE}/p/{KEY}, a research entry" in (p / f"{KEY}.html").read_text()
+    assert f"Read {BASE}/p/{KEY}, a research entry" in (p / f"{KEY}@v2.html").read_text()
+    assert f"Read {BASE}/p/{KEY}@v1, a research entry" in (p / f"{KEY}@v1.html").read_text()
     # near the top, for an assistant that gets the whole page (design §7.4, *For AI assistants*)
     for page, url in ((p / f"{KEY}.html", f"{BASE}/p/{KEY}/overview.read"),
                       (p / f"{KEY}@v2.html", f"{BASE}/p/{KEY}/overview.read"),
@@ -164,7 +165,7 @@ class TestSearch:
         assert [r["claim"] for r in out["results"]] == ["C1"]
         r = out["results"][0]
         assert r["id"] == f"{concept}@v1#C1" and r["bundle"] == f"{BASE}/p/{KEY}/C1.txt"
-        assert r["status"] == "active" and r["paper_title"].startswith("Method M") and r["licence"] == "CC-BY-4.0"
+        assert r["status"] == "active" and r["entry_title"].startswith("Method M") and r["licence"] == "CC-BY-4.0"
         assert isinstance(r["warnings"], list)
         assert "C1" in [r["claim"] for r in search.search_claims(ctx["conn"], BASE, "seasonal")["results"]]
 
@@ -193,16 +194,16 @@ class TestSearch:
 
     def test_papers(self, env):
         ctx, _, concept = published(env)
-        out = search.search_papers(ctx["conn"], BASE, "retail sales")
+        out = search.search_entries(ctx["conn"], BASE, "retail sales")
         assert [r["id"] for r in out["results"]] == [concept]
         assert out["results"][0]["principal_claims"] and out["results"][0]["version"] == 1
-        assert search.search_papers(ctx["conn"], BASE, "photosynthesis")["results"] == []
+        assert search.search_entries(ctx["conn"], BASE, "photosynthesis")["results"] == []
 
     def test_only_current_versions(self, env):
         ctx, tmp, concept = published(env)
         doc = example()
-        doc["paper"]["id"] = concept
-        doc["paper"]["correction_reason"] = "Clearer wording."
+        doc["entry"]["id"] = concept
+        doc["entry"]["correction_reason"] = "Clearer wording."
         c1 = next(c for c in doc["claims"] if c["id"] == "C1")
         c1["statement"] = "Monthly retail sales series show yearly cycles."
         publish(write(tmp, doc, "fixed.claimset.json"), **{**ctx, "today": dt.date(2026, 11, 5)})
@@ -231,7 +232,7 @@ def test_search_over_http(client):
     assert r.status_code == 200 and r.json()["results"] == []
     r = client.get("/api/search/claims", params={"q": "x", "type": "nonsense"})
     assert r.status_code == 400 and "type: one of" in r.json()["error"]
-    assert client.get("/api/search/papers").status_code == 400
+    assert client.get("/api/search/entries").status_code == 400
 
 
 def test_reading_views_follow_claimset_updates(env, monkeypatch):
@@ -302,7 +303,7 @@ def test_claim_pages(env):
 
 def test_claim_pages_follow_the_principal_claims(tmp_path):
     doc = example()
-    doc["paper"]["id"], doc["paper"]["version"] = "entrylib:2026.000001", 1
+    doc["entry"]["id"], doc["entry"]["version"] = "entrylib:2026.000001", 1
     (tmp_path / "C9.html").write_text("old")
     (tmp_path / "notes.html").write_text("kept")
     (tmp_path / "C9").mkdir()

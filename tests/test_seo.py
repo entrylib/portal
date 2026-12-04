@@ -13,8 +13,8 @@ KEY = "2026.000001"
 
 def doc_in(sub, title):
     d = example()
-    d["paper"]["title"] = title
-    d["paper"]["classification"] = {**(d["paper"].get("classification") or {}), "subfield": f"openalex:subfields/{sub}"}
+    d["study"]["title"] = title
+    d["study"]["classification"] = {**(d["study"].get("classification") or {}), "subfield": f"openalex:subfields/{sub}"}
     return d
 
 
@@ -33,7 +33,7 @@ def test_claimset_page_head(env):
     assert len(blocks) == 1 and "</" not in blocks[0]
     article = json.loads(blocks[0])
     assert article["@type"] == "ScholarlyArticle" and article["url"] == f"{BASE}/p/{KEY}"
-    assert article["name"] == doc["paper"]["title"] and article["about"]["name"].startswith("Management Science")
+    assert article["name"] == doc["study"]["title"] and article["about"]["name"].startswith("Management Science")
     assert any(a["name"] == guarantor["name"] or a.get("sameAs", "").endswith(guarantor["orcid"])
                for a in article["author"]) or article["author"]
     assert f'<meta property="og:image" content="{BASE}/og-card.png">' in head
@@ -54,7 +54,7 @@ def test_home_and_fixed_files(env):
 
 def test_area_addresses(app_client):
     r = app_client.get("/read/social-sciences/decision-sciences")
-    assert r.status_code == 200 and "<title>Decision Sciences: papers and claims · EntryLib</title>" in r.text
+    assert r.status_code == 200 and "<title>Decision Sciences: entries and claims · EntryLib</title>" in r.text
     assert 'rel="canonical" href="https://entrylib.test/read/social-sciences/decision-sciences"' in r.text
     r = app_client.get("/read", params={"area": "18", "view": "claims"}, follow_redirects=False)
     assert r.status_code == 301 and r.headers["location"] == "/read/social-sciences/decision-sciences?view=claims"
