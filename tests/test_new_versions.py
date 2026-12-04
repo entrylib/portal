@@ -13,11 +13,11 @@ JSON = {"Content-Type": "application/json"}
 
 def new_version(concept, based_on=None, change="in every run", drop_scope=False):
     doc = example()
-    doc["paper"]["id"] = concept
-    doc["paper"]["correction_reason"] = f"The statement of the first claim now says it held {change}."
+    doc["entry"]["id"] = concept
+    doc["entry"]["correction_reason"] = f"The statement of the first claim now says it held {change}."
     doc["claims"][0]["statement"] = doc["claims"][0]["statement"].rstrip(".") + f" {change}."
     if based_on:
-        doc["paper"]["based_on"] = based_on
+        doc["entry"]["based_on"] = based_on
     if drop_scope:
         next(c for c in doc["claims"] if c["id"] == "C2").pop("scope")
     return doc

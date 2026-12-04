@@ -18,14 +18,14 @@ FOLDER = "2026/000/entrylib_2026.000001"
 def published(version=1, concept=CONCEPT):
     """A valid published file: the published example under the given identifier and version."""
     doc = example("published-native.json")
-    doc["paper"]["id"] = concept
-    doc["paper"]["version"] = version
+    doc["entry"]["id"] = concept
+    doc["entry"]["version"] = version
     if version > 1:
-        doc["paper"]["status"] = "corrected"
-        doc["paper"]["previous_version"] = f"{concept}@v{version - 1}"
-        doc["paper"]["status_notice"] = {"date": "2026-11-05", "reason_code": "correction",
+        doc["entry"]["status"] = "corrected"
+        doc["entry"]["previous_version"] = f"{concept}@v{version - 1}"
+        doc["entry"]["status_notice"] = {"date": "2026-11-05", "reason_code": "correction",
                                          "statement": "A number in C1 was misreported.", "issued_by": "platform"}
-        doc["paper"]["changes"] = [{"op": "replace", "path": "/claims/0/statement",
+        doc["entry"]["changes"] = [{"op": "replace", "path": "/claims/0/statement",
                                     "value": doc["claims"][0]["statement"], "reason": "A number was misreported."}]
     assert validate(doc, published=True).errors == []
     return doc
@@ -115,7 +115,7 @@ def test_a_broken_lab_record_fails(repo, tmp_path):
 def test_a_published_version_is_never_changed(repo):
     path = f"{FOLDER}/v1/claimset.json"
     doc = json.loads((repo.path / path).read_text())
-    doc["paper"]["title"] = "A better title"
+    doc["study"]["title"] = "A better title"
     commit(repo, {path: dump(doc)})
     assert "append-only" in problems(check(repo.path, "main"))
 

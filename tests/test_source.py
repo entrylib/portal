@@ -52,7 +52,7 @@ def test_the_doi_is_read_from_the_forms_a_claimset_uses():
         doc["artefacts"][-1]["uri"] = uri
         assert source.doi(doc) == DOI
     doc = example()
-    doc["paper"]["published_as"] = {"id_type": "doi", "id": DOI}
+    doc["study"]["published_as"] = {"id_type": "doi", "id": DOI}
     assert source.doi(doc) == DOI
     assert source.doi(example()) is None
     doc = from_paper()
@@ -109,9 +109,9 @@ def test_a_paper_is_published_once(env, client, record):
     ctx, tmp = env
     doc = from_paper()
     publish(write(tmp, doc), **ctx)
-    assert ctx["conn"].execute("SELECT source_doi FROM papers").fetchone()[0] == DOI
+    assert ctx["conn"].execute("SELECT source_doi FROM entries").fetchone()[0] == DOI
     again = from_paper()
-    again["paper"]["title"] = "Another title for the same paper"
+    again["study"]["title"] = "Another title for the same paper"
     r = client.post("/api/submissions", content=json.dumps(again).encode(), headers=JSON)
     assert r.status_code == 409 and "already restates the paper" in r.json()["error"]
     assert record.calls == []                                            # refused before asking anyone

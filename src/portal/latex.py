@@ -21,10 +21,11 @@ import zipfile
 from pathlib import Path
 
 from claimset.render import interval, number, statistic, statistic_note, uncertainty, value
+from claimset.validate import study_of
 
-from . import crossref, ids, mathml, site, source
+from . import crossref, ids, mathml, shape, site, source
 from . import page as pageview
-from . import paper as paperview
+from . import writeup as writeupview
 
 DRAFT_LABEL = "Draft for a preprint"
 #: The largest figure put in a draft; a larger one is a gap.
@@ -300,7 +301,7 @@ def _sentence(s):
 def _day(ts):
     try:
         y, m, d = str(ts)[:10].split("-")
-        return f"{int(d)} {paperview.MONTHS[int(m) - 1]} {y}"
+        return f"{int(d)} {writeupview.MONTHS[int(m) - 1]} {y}"
     except (ValueError, IndexError):
         return str(ts or "")
 
@@ -354,15 +355,15 @@ class _Paper:
 
     def __init__(self, doc, base_url, references, figure_file):
         self.doc, self.base = doc, base_url.rstrip("/")
-        self.p = doc.get("paper") or {}
+        self.p = shape.fields(doc)                          # the study and its entry, as one for the draft
         self.D = _Draft()
         self.mode = "paper"
         self.refs_known = references or {}
         self.figure_file = figure_file
         self.files = {}                                   # name in the zip -> bytes
-        P = pageview._Paper(doc)
+        P = pageview._Claimset(doc)
         self.P = P
-        self.view = paperview._View(doc, "", P, None)
+        self.view = writeupview._View(doc, "", P, None)
         self.claims = {c["id"]: c for c in P.claims}
         self.defs = {d["id"]: d for d in P.defs}
         self.evidence = {e["id"]: e for e in P.evidence}
@@ -677,7 +678,7 @@ class _Paper:
                 if key not in works:
                     works[key] = {"r": r, "by": {}, "notes": []}
                     order.append(key)
-                verb = paperview.RELATION.get(r.get("type"), _words(r.get("type")))
+                verb = writeupview.RELATION.get(r.get("type"), _words(r.get("type")))
                 works[key]["by"].setdefault(verb, [])
                 if cid not in works[key]["by"][verb]:
                     works[key]["by"][verb].append(cid)
@@ -907,7 +908,7 @@ class _Paper:
             named = set(cited) | {".".join(x.split(".")[:2]) for x in cited if x.count(".") == 2}
             figs += [a for a in _strs(e.get("artefacts")) if (self.arts.get(a) or {}).get("kind") == "figure"
                      and named & set(_strs(self.arts[a].get("shows")))]
-        return list(dict.fromkeys(figs))[:paperview.SHOWN_FIGURES]
+        return list(dict.fromkeys(figs))[:writeupview.SHOWN_FIGURES]
 
     def paper_table(self, e, t):
         """A table where a claim first cites it ("Table~\\ref{…}"), or, held in a file, its address once."""
@@ -946,7 +947,7 @@ class _Paper:
             return ""
         spans = [(m.start(), m.end()) for m in SEGMENT.finditer(s)]
         marks, want = [], "a"
-        for m in paperview.PART.finditer(s):
+        for m in writeupview.PART.finditer(s):
             if m.group(1) == want and not any(a <= m.start() < b for a, b in spans):
                 marks.append(m)
                 want = chr(ord(want) + 1)
@@ -1383,7 +1384,7 @@ class _Paper:
         local = []
         for r in _dicts(c.get("relations")):
             if r.get("id_type") == "local" and r.get("target") in self.claims:
-                local.append(f"{paperview.RELATION.get(r.get('type'), _words(r.get('type')))} "
+                local.append(f"{writeupview.RELATION.get(r.get('type'), _words(r.get('type')))} "
                              f"{self.xref(r['target'])}")
         if local:
             D.add("; ".join(local) + ".", cid, "relations")
@@ -1600,7 +1601,7 @@ def refusal(doc):
     """Why no LaTeX draft is made of `doc` (a key of NO_DRAFT), or None when one is: a draft is made of research that
     has no paper yet (made with claimset-lab, or written directly), never of a claimset that restates a published
     paper, converted by its authors (`published_as`, a `manuscript` with a DOI) or by others (`converted`)."""
-    p = doc.get("paper") if isinstance(doc, dict) and isinstance(doc.get("paper"), dict) else {}
+    p = study_of(doc) if isinstance(doc, dict) else {}
     if p.get("origin") == "converted" or isinstance(p.get("converted_from"), dict) \
             or isinstance(p.get("published_as"), dict) or source.doi(doc):
         return "restates"
@@ -1692,7 +1693,8 @@ def known_references(conn, doc, base_url):
             continue
         concept, version = f"entrylib:{m.group(1)}", int(m.group(2)[2:]) if m.group(2) else None
         row = conn.execute(
-            "SELECT file->'paper'->>'title', file->'paper'->>'date', file->'contributors', version FROM versions"
+            "SELECT COALESCE(file->'study', file->'paper')->>'title', COALESCE(file->'entry', file->'paper')->>'date',"
+            " file->'contributors', version FROM versions"
             " WHERE concept_id = %s AND (%s::int IS NULL OR version = %s) ORDER BY version DESC LIMIT 1",
             (concept, version, version)).fetchone()
         if not row or not row[0]:

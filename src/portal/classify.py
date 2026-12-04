@@ -8,6 +8,8 @@ import json
 import urllib.request
 from dataclasses import dataclass
 
+from claimset.validate import study_of
+
 
 @dataclass(frozen=True)
 class Classification:
@@ -18,14 +20,14 @@ class Classification:
 
 def classifier_input(doc):
     """What the classifier reads: the title, and as the abstract the principal claims with the keywords."""
-    paper = doc.get("paper") or {}
+    study = study_of(doc)
     claims = {c.get("id"): c for c in doc.get("claims") or [] if isinstance(c, dict)}
-    principal = [claims[c].get("statement", "") for c in paper.get("contributions") or [] if c in claims]
-    keywords = (paper.get("classification") or {}).get("keywords") or []
+    principal = [claims[c].get("statement", "") for c in study.get("contributions") or [] if c in claims]
+    keywords = (study.get("classification") or {}).get("keywords") or []
     text = " ".join(principal)
     if keywords:
         text += " Keywords: " + "; ".join(keywords) + "."
-    return {"title": paper.get("title", ""), "abstract": text}
+    return {"title": study.get("title", ""), "abstract": text}
 
 
 class ClassifierError(Exception):

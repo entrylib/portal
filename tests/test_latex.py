@@ -22,8 +22,8 @@ BASE = "https://entrylib.test"
 
 def published(doc=None):
     doc = copy.deepcopy(doc or example())
-    doc["paper"].update({"id": "entrylib:2026.000007", "version": 2, "date": "2026-11-20", "status": "active"})
-    doc["paper"]["summary"] = "Method M forecasts monthly retail sales better than the seasonal naive method."
+    doc["entry"].update({"id": "entrylib:2026.000007", "version": 2, "date": "2026-11-20", "status": "active"})
+    doc["study"]["summary"] = "Method M forecasts monthly retail sales better than the seasonal naive method."
     return doc
 
 
@@ -110,7 +110,7 @@ HOSTILE = [r"\input{/etc/passwd}", r"$\input{/etc/passwd}$", r"$x^^5cinput$", r"
 
 def test_nothing_from_the_file_becomes_a_command():
     doc = published()
-    doc["paper"]["title"] = r"\input{/etc/passwd} title"
+    doc["study"]["title"] = r"\input{/etc/passwd} title"
     doc["claims"][2]["statement"] = " ".join(HOSTILE)
     doc["definitions"][0]["definition"] = "Code:\n```\n\\end{verbatim}\\input{x}\n```\nafter"
     doc["contributors"][1]["name"] = r"A. \write18{ls} Researcher"
@@ -182,7 +182,7 @@ def test_it_compiles(tmp_path):
 
 def _hostile():
     doc = published()
-    doc["paper"]["title"] = r"\input{/etc/passwd} 100% & more"
+    doc["study"]["title"] = r"\input{/etc/passwd} 100% & more"
     doc["claims"][2]["statement"] = " ".join(HOSTILE) + " 漢字"
     return doc
 
@@ -201,13 +201,13 @@ def test_only_research_done_with_the_lab_gets_a_draft():
     assert latex.refusal(lab_made()) is None
     assert latex.refusal(example()) is None                                        # written directly as a claimset
     own = lab_made()
-    own["paper"]["published_as"] = {"id_type": "doi", "id": "10.1016/j.ijforecast.2025.01.001"}
+    own["study"]["published_as"] = {"id_type": "doi", "id": "10.1016/j.ijforecast.2025.01.001"}
     assert latex.refusal(own) == "restates"                                        # converted by its authors
     manuscript = lab_made()
     manuscript["artefacts"].append({"id": "A9", "kind": "manuscript", "uri": "https://doi.org/10.1016/j.ijforecast.2025.01.001"})
     assert latex.refusal(manuscript) == "restates"
     other = lab_made()
-    other["paper"]["origin"] = "converted"
+    other["study"]["origin"] = "converted"
     assert latex.refusal(other) == "restates"                                      # converted by others
     for key, (short, full) in latex.NO_DRAFT.items():
         assert short and "written directly" in full, key
@@ -216,7 +216,7 @@ def test_only_research_done_with_the_lab_gets_a_draft():
 def publish_one(c, doc=None):
     submit(c, doc or lab_made())
     [ticket] = tickets(sign_in_at(c, "submissions").text)
-    assert "published as entrylib:" in confirm(c, ticket).text
+    assert "published as the entry entrylib:" in confirm(c, ticket).text
 
 
 def test_the_guarantors_button(app_client, settings):
@@ -236,7 +236,7 @@ def test_the_guarantors_button(app_client, settings):
     assert "entrylib-2026.000001-v1/paper.tex" in names
     assert app_client.get("/submissions/draft/not-a-key").status_code == 404
     with psycopg.connect(settings.database_url, autocommit=True) as conn:
-        conn.execute("UPDATE papers SET status = 'retracted'")
+        conn.execute("UPDATE entries SET status = 'retracted'")
     assert app_client.post("/submissions/draft/2026.000001").status_code == 404           # retracted: no draft
     assert "LaTeX draft" not in signed_in(app_client).text
 
@@ -245,7 +245,7 @@ def test_the_guarantor_is_told_why_a_paper_has_no_draft(app_client):
     """A claimset written directly has the button; one that restates a published paper says why it has none."""
     publish_one(app_client, example())                                             # written directly
     restating = titled("restated")
-    restating["paper"]["published_as"] = {"id_type": "doi", "id": "10.1016/j.ijforecast.2025.01.001"}
+    restating["study"]["published_as"] = {"id_type": "doi", "id": "10.1016/j.ijforecast.2025.01.001"}
     publish_one(app_client, restating)
     page = signed_in(app_client).text
     rows = page[page.index('<ul class="pub-list">'):page.index("</ul>", page.index('<ul class="pub-list">'))]
@@ -300,9 +300,9 @@ def theorems():
     c2 = next(c for c in doc["claims"] if c["id"] == "C2")
     c2["name"] = "Skill"
     c2["relations"] = [{"type": "extends", "id_type": "doi", "target": "10.1000/x", "reference": "B1", "note": note}]
-    doc["paper"]["sections"] = [{"title": "Theory", "claims": ["C4", "C5"]},
+    doc["study"]["sections"] = [{"title": "Theory", "claims": ["C4", "C5"]},
                                 {"title": "Findings", "claims": ["C2", "C6"]}]
-    doc["paper"]["contributions"] = ["C4", "C2"]
+    doc["study"]["contributions"] = ["C4", "C2"]
     return doc
 
 
@@ -353,7 +353,7 @@ def test_findings_have_run_in_headings_and_are_named_by_their_section():
     assert "\\paragraph{Skill.}\\label{claim:C2}" in tex and "\\paragraph{Speed.}\\label{claim:C6}" in tex
     one = published()
     next(c for c in one["claims"] if c["id"] == "C2")["name"] = "Skill"
-    one["paper"]["sections"] = [{"title": "Findings", "claims": ["C2"]}]
+    one["study"]["sections"] = [{"title": "Findings", "claims": ["C2"]}]
     alone = files(one)[1]["paper.tex"]
     assert "\\paragraph{Skill.}" not in alone and "\\label{claim:C2} Method M improves" in alone   # alone: none
     assert "Section~\\ref{sec:part-2}" in tex[tex.index("\\section{Introduction}"):]

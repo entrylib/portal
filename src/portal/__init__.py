@@ -1,10 +1,10 @@
-"""EntryLib: the portal that publishes claimsets."""
+"""EntryLib: the portal where claimsets become entries."""
 
-__version__ = "0.24.0"
+__version__ = "0.27.0"
 
 #: The oldest claimset package the portal works with. There is no upper bound: newer releases are expected to
 #: accept everything older ones accepted.
-MIN_CLAIMSET = "0.45.3"                  # claimset.pages: the format the pages (entrylib-pages) are drawn with
+MIN_CLAIMSET = "0.47.0"                  # claimset.validate.study_of and entry_of: files of every version
 
 
 def claimset_ok(version):

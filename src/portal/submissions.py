@@ -20,7 +20,8 @@ import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from claimset.validate import is_relative_uri, standalone_problems, validate_path
+from claimset.pages import FORMAT
+from claimset.validate import entry_of, is_relative_uri, standalone_problems, study_of, validate_path
 
 from . import limits, source
 from .indexer import title_key
@@ -62,29 +63,29 @@ class Check:
                "verifiability": self.computed, "screening": SCREENING_VERSION}
         sub = proposed_subfield(self.doc) if self.doc else None
         if sub:                 # by name, for the agent to say to the guarantor before submitting (design §7.4)
-            from .site import subfield_name
-            out["subfield"] = {"id": sub, "name": subfield_name({"paper": {"classification": {"subfield": sub}}}),
+            out["subfield"] = {"id": sub, "name": FORMAT.subfield_name(sub),
                                "note": SUBFIELD_NOTE}
         return out
 
 
 #: Said with the subfield a submission proposes, and on the consent page.
-SUBFIELD_NOTE = ("The field the paper is listed under. Tell the guarantor its name before submitting; they see it "
+SUBFIELD_NOTE = ("The field the entry is listed under. Tell the guarantor its name before submitting; they see it "
                  "again on the consent page and approve it by confirming.")
 
 
 def subfield_problems(doc):
-    """A submission proposes the paper's subfield (claimset spec §3.1; design §7.4, *Subfield*): the guarantor sees
+    """A submission proposes the study's subfield (claimset spec §3.1; design §7.4, *Subfield*): the guarantor sees
     it by name and approves it by confirming, and no classifier chooses it unseen. One that proposes none, or
     something that is not an OpenAlex subfield, is refused."""
     if proposed_subfield(doc):
         return []
-    cls = (doc.get("paper") or {}).get("classification")
+    cls = study_of(doc).get("classification")
     given = cls.get("subfield") if isinstance(cls, dict) else None
     what = (f"{given!r} is not the ID of an OpenAlex subfield" if given not in (None, "")
             else "the submission proposes no subfield")
-    return [{"rule": "subfield", "where": "paper.classification.subfield",
-             "message": f"{what}. Choose the field the paper is listed under from the list at /subfields.json of "
+    where = "paper" if isinstance(doc.get("paper"), dict) else "study"
+    return [{"rule": "subfield", "where": f"{where}.classification.subfield",
+             "message": f"{what}. Choose the field the entry is listed under from the list at /subfields.json of "
                         f"this site (`claimset subfields <words>` prints it too), tell the guarantor its name, and "
                         f"give its ID, such as \"openalex:subfields/2613\" (Statistics and Probability). The "
                         f"guarantor sees it on the consent page and approves it by confirming"}]
@@ -141,18 +142,19 @@ def duplicate(conn, key, orcids, exclude=None):
     a sentence naming it, or None."""
     if not key or not orcids:
         return None
-    row = conn.execute("SELECT concept_id FROM papers WHERE title_key = %s AND guarantors && %s::text[]"
+    row = conn.execute("SELECT concept_id FROM entries WHERE title_key = %s AND guarantors && %s::text[]"
                        " ORDER BY concept_id LIMIT 1", (key, list(orcids))).fetchone()
     if row:
-        return (f"{row[0]} has the same title and guarantor. To publish a new version of it, set paper.id to "
-                f"\"{row[0]}\" and give paper.correction_reason")
+        return (f"{row[0]} has the same title and guarantor. To publish a new version of it, set entry.id to "
+                f"\"{row[0]}\" and give entry.correction_reason (paper.id and paper.correction_reason in a claimset "
+                f"of version 0.46 or earlier)")
     row = conn.execute("SELECT s.id, s.target FROM submissions s JOIN submission_guarantors g ON g.submission_id = s.id"
                        " WHERE s.title_key = %s AND g.orcid = ANY(%s) AND s.state IN ('confirmed', 'publishing')"
                        " AND s.id IS DISTINCT FROM %s ORDER BY s.received LIMIT 1",
                        (key, list(orcids), exclude)).fetchone()
     if row:
         return (f"submission {row[0]}, with the same title and guarantor, is confirmed and being published; once "
-                f"it is, a new version of it sets paper.id to its identifier (GET /api/submissions/{row[0]})")
+                f"it is, a new version of it sets entry.id to its identifier (GET /api/submissions/{row[0]})")
     return None
 
 
@@ -166,11 +168,11 @@ def source_checks(conn, doc, people, kind, target):
     doi = source.doi(doc)
     if not doi:
         return None, None
-    row = conn.execute("SELECT concept_id FROM papers WHERE source_doi = %s AND concept_id IS DISTINCT FROM %s"
+    row = conn.execute("SELECT concept_id FROM entries WHERE source_doi = %s AND concept_id IS DISTINCT FROM %s"
                        " ORDER BY concept_id LIMIT 1", (doi, target)).fetchone()
     if row:
         raise SubmissionError(f"{row[0]} already restates the paper doi:{doi} on EntryLib. A paper is published "
-                              f"once: to change it, its guarantor submits a new version with paper.id \"{row[0]}\"",
+                              f"once: to change it, its guarantor submits a new version with entry.id \"{row[0]}\"",
                               status=409)
     row = conn.execute("SELECT id FROM submissions WHERE source_doi = %s AND state IN ('confirmed', 'publishing')"
                        " AND target IS NOT DISTINCT FROM %s AND %s = 'new' LIMIT 1", (doi, target, kind)).fetchone()
@@ -231,13 +233,13 @@ def _sha256(path):
     return h.hexdigest()
 
 
-def receive(conn, upload, *, submissions_dir, base_url, client_ip=None, now=None, new_paper=False,
+def receive(conn, upload, *, submissions_dir, base_url, client_ip=None, now=None, new_entry=False,
             package_with_consent=False):
     """Check an uploaded file and keep it as a pending submission. Returns the submission's description, with the
     consent links (each shown once: only their hashes are stored). Raises SubmissionError if it is refused.
 
-    A new claimset that looks like one its guarantor already has (duplicate) is refused unless `new_paper` says it
-    is a different paper with the same title. With `package_with_consent`, a claimset file whose artefacts name files
+    A new claimset that looks like an entry its guarantor already has (duplicate) is refused unless `new_entry` says
+    it is a different one with the same title. With `package_with_consent`, a claimset file whose artefacts name files
     by relative path is kept waiting for its package, which the guarantor attaches on the consent page (design §4.4);
     without it, such a file is refused (rule 70)."""
     now = now or dt.datetime.now(dt.UTC)
@@ -254,21 +256,21 @@ def receive(conn, upload, *, submissions_dir, base_url, client_ip=None, now=None
         raise SubmissionError(f"the submission is not valid: {len(result.errors)} error(s)", errors=result.errors,
                               warnings=result.warnings)
     doc = result.doc
-    paper = doc["paper"]
-    if paper.get("origin") == "converted":
+    study, entry = study_of(doc), entry_of(doc)
+    if study.get("origin") == "converted":
         raise SubmissionError("converted claimsets are published by EntryLib's conversion service, which answers for "
                               "them as conversion guarantor; this API takes native claimsets, submitted by their "
                               "guarantor")
     people = guarantors(doc)
     kind, target, removed = "new", None, []
-    if "id" in paper:
-        kind, target = "correction", paper["id"]
-        row = conn.execute("SELECT v.file, p.current_version FROM papers p JOIN versions v ON v.concept_id ="
+    if "id" in entry:
+        kind, target = "correction", entry["id"]
+        row = conn.execute("SELECT v.file, p.current_version FROM entries p JOIN versions v ON v.concept_id ="
                            " p.concept_id AND v.version = p.current_version WHERE p.concept_id = %s",
                            (target,)).fetchone()
         if row is None:
             raise SubmissionError(f"the correction names {target}, which is not published on EntryLib")
-        stale = stale_base(paper, target, row[1])
+        stale = stale_base(entry, target, row[1])
         if stale:
             raise SubmissionError(stale, status=409, warnings=result.warnings)
         removed = removals(row[0], doc)
@@ -282,11 +284,11 @@ def receive(conn, upload, *, submissions_dir, base_url, client_ip=None, now=None
             why, from_, later = over
             raise SubmissionError(f"Not accepted: the limit is reached. {why} You can submit again from "
                                   f"{limits.when(from_, now)}{later}.", status=429)
-    if kind == "new" and not new_paper:
-        same = duplicate(conn, title_key(paper.get("title")), [o for o, _ in people])
+    if kind == "new" and not new_entry:
+        same = duplicate(conn, title_key(study.get("title")), [o for o, _ in people])
         if same:
-            raise SubmissionError(f"this looks like a claimset already on EntryLib: {same}. If it is a different "
-                                  f"paper with the same title, submit it again with new_paper=true", status=409,
+            raise SubmissionError(f"this looks like an entry already on EntryLib: {same}. If it is a different "
+                                  f"claimset with the same title, submit it again with new_entry=true", status=409,
                                   warnings=result.warnings)
 
     src, checked = source_checks(conn, doc, people, kind, target)
@@ -300,11 +302,11 @@ def receive(conn, upload, *, submissions_dir, base_url, client_ip=None, now=None
     links = []
     with conn.transaction():
         conn.execute(
-            "INSERT INTO submissions (id, received, expires, state, kind, target, title, title_key, new_paper,"
+            "INSERT INTO submissions (id, received, expires, state, kind, target, title, title_key, new_entry,"
             " file_name, sha256, size, report, client_ip, waiting_package, source_doi)"
             " VALUES (%s, %s, %s, 'pending', %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
-            (sub_id, now, expires, kind, target, paper.get("title"), title_key(paper.get("title")),
-             bool(new_paper), stored.name, _sha256(stored), stored.stat().st_size,
+            (sub_id, now, expires, kind, target, study.get("title"), title_key(study.get("title")),
+             bool(new_entry), stored.name, _sha256(stored), stored.stat().st_size,
              json.dumps({**result.as_json(), **({"source": checked} if checked else {}),
                          **({"removals": removed} if removed else {})}), client_ip, waiting, src))
         for orcid, name in people:
@@ -317,7 +319,7 @@ def receive(conn, upload, *, submissions_dir, base_url, client_ip=None, now=None
         out["source"] = checked
     if removed:
         out["removals"] = removed
-        out["removals_note"] = removals_note(removed, paper, target)
+        out["removals_note"] = removals_note(removed, entry, target)
     if waiting:
         out["package"] = ("The guarantor attaches the package (the zip `claimset package` builds, holding "
                           f"{', '.join(packaged_files(doc))}) on the consent page, then confirms: give them the zip "
@@ -325,20 +327,21 @@ def receive(conn, upload, *, submissions_dir, base_url, client_ip=None, now=None
     return out
 
 
-def stale_base(paper, target, current):
+def stale_base(entry, target, current):
     """Why a new version must be refused because it was made from an older version than the current one (claimset
-    spec §9, `paper.based_on`, from v0.44 as amended on 2026-11-21; design §4.3, *New versions*), or None."""
-    based_on = paper.get("based_on")
+    spec §9, `entry.based_on`, `paper.based_on` before v0.47, from v0.44 as amended on 2026-11-21; design §4.3, *New
+    versions*), or None."""
+    based_on = entry.get("based_on")
     if not isinstance(based_on, str) or based_on == f"{target}@v{current}":
         return None
     return (f"this new version was made from {based_on}, but the current version of {target} is v{current}: "
             f"published, it would undo what the versions after {based_on} changed. Start again from the current "
-            f"version ({target}@v{current}; `claimset correct` writes paper.based_on) and make the changes there")
+            f"version ({target}@v{current}; `claimset correct` writes entry.based_on) and make the changes there")
 
 
 def removals(current, doc):
     """What a new version removes from the current one, from the patch the claimset package computes: one line per
-    kind of field, with the objects it is removed from ('summary: C1, C2, …'; 'paper.sections'), so that the
+    kind of field, with the objects it is removed from ('summary: C1, C2, …'; 'study.sections'), so that the
     guarantor sees it before confirming (design §4.3, *New versions*)."""
     from claimset.revision import raw_patch
     groups = {}
@@ -347,11 +350,11 @@ def removals(current, doc):
             continue
         path = op.get("path", "")
         where, depth = str(where), path.count("/")
-        if path.startswith("/paper/"):
+        if path.startswith(("/paper/", "/study/", "/entry/")):
             obj, field = "", path[1:].replace("/", ".")
         elif depth == 2:
             obj, field = where, "whole objects"                     # a claim, definition, … removed
-        elif "." in where and not where.startswith("paper."):
+        elif "." in where and not where.startswith(("paper.", "study.", "entry.")):
             obj, field = where.split(".", 1)
         else:
             obj, field = "", where
@@ -363,12 +366,12 @@ def removals(current, doc):
     return out
 
 
-def removals_note(removed, paper, target):
+def removals_note(removed, entry, target):
     """What the submitter and the guarantor are told about the removals of a new version."""
     head = f"This new version removes from the current version of {target}: " + "; ".join(removed) + "."
-    if paper.get("based_on"):
+    if entry.get("based_on"):
         return head
-    return (head + " It does not say which version it was made from (paper.based_on): if it was made from an older "
+    return (head + " It does not say which version it was made from (entry.based_on): if it was made from an older "
             "version, these removals undo the versions after it, and it should be made again from the current one.")
 
 

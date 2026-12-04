@@ -9,8 +9,8 @@ from portal.publish import publish
 
 def doc_in(sub, title):
     d = example()
-    d["paper"]["title"] = title
-    d["paper"]["classification"] = {**(d["paper"].get("classification") or {}), "subfield": f"openalex:subfields/{sub}"}
+    d["study"]["title"] = title
+    d["study"]["classification"] = {**(d["study"].get("classification") or {}), "subfield": f"openalex:subfields/{sub}"}
     return d
 
 
@@ -18,7 +18,7 @@ def test_the_tree_and_the_claims(env, app_client=None):
     ctx, tmp = env
     publish(write(tmp, doc_in("1803", "Forecasting study"), "a.claimset.json"), **ctx)
     publish(write(tmp, doc_in("2613", "Probability study"), "b.claimset.json"), **ctx)
-    docs = [r[0] for r in ctx["conn"].execute("SELECT v.file FROM papers p JOIN versions v ON v.concept_id ="
+    docs = [r[0] for r in ctx["conn"].execute("SELECT v.file FROM entries p JOIN versions v ON v.concept_id ="
                                               " p.concept_id AND v.version = p.current_version").fetchall()]
     html = read.page(docs, read.Query.parse({"view": "claims"}))
     for name in ("Social Sciences", "Decision Sciences", "Management Science and Operations Research",
@@ -39,7 +39,7 @@ def test_the_tree_and_the_claims(env, app_client=None):
                                     {"area": "<script>"}])
 def test_odd_parameters_are_ignored(params):
     q = read.Query.parse(params)
-    assert q.area == "" and q.view in ("claims", "claimsets") and q.offset >= 0
+    assert q.area == "" and q.view in ("claims", "entries") and q.offset >= 0
     assert "<script>" not in read.page([], q)
 
 
@@ -57,7 +57,7 @@ def test_filters(env):
 
 
 def test_route(app_client):
-    r = app_client.get("/read", params={"view": "claimsets", "sort": "newest"})
+    r = app_client.get("/read", params={"view": "entries", "sort": "newest"})
     assert r.status_code == 200 and "<h1>Read</h1>" in r.text and 'href="/read"' in r.text
 
 
@@ -72,7 +72,7 @@ def test_the_index_gives_the_page_the_files_give(env, monkeypatch):
         d = doc_in(sub, f"Study {i}")
         publish(write(tmp, d, f"{i}.claimset.json"), **{**ctx, "today": dt.date(2026, 11, day)})
     conn = ctx["conn"]
-    docs = [r[0] for r in conn.execute("SELECT v.file FROM papers p JOIN versions v ON v.concept_id = p.concept_id"
+    docs = [r[0] for r in conn.execute("SELECT v.file FROM entries p JOIN versions v ON v.concept_id = p.concept_id"
                                        " AND v.version = p.current_version ORDER BY p.updated DESC, p.concept_id")]
     monkeypatch.setattr(read, "PAGE", 2)                                    # several pages from few papers
     out = ctx["published_dir"]
@@ -80,7 +80,7 @@ def test_the_index_gives_the_page_the_files_give(env, monkeypatch):
                            .values() if x.get("band")})
     checked = 0
     for view, area, band, sort, everything, offset in itertools.product(
-            ("claimsets", "claims"), ("", "d2", "18", "1803", "2613", "1404", "d3"), bands, ("newest", "support"),
+            ("entries", "claims"), ("", "d2", "18", "1803", "2613", "1404", "d3"), bands, ("newest", "support"),
             (False, True), (0, 2, 4)):
         params = {"view": view, "area": area, "band": band, "sort": sort, "all": "1" if everything else "",
                   "offset": str(offset)}

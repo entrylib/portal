@@ -13,8 +13,8 @@ KEY = "2026.000001"
 
 def doc_in(sub, title):
     d = example()
-    d["paper"]["title"] = title
-    d["paper"]["classification"] = {**(d["paper"].get("classification") or {}), "subfield": f"openalex:subfields/{sub}"}
+    d["study"]["title"] = title
+    d["study"]["classification"] = {**(d["study"].get("classification") or {}), "subfield": f"openalex:subfields/{sub}"}
     return d
 
 
@@ -33,7 +33,7 @@ def test_claimset_page_head(env):
     assert len(blocks) == 1 and "</" not in blocks[0]
     article = json.loads(blocks[0])
     assert article["@type"] == "ScholarlyArticle" and article["url"] == f"{BASE}/p/{KEY}"
-    assert article["name"] == doc["paper"]["title"] and article["about"]["name"].startswith("Management Science")
+    assert article["name"] == doc["study"]["title"] and article["about"]["name"].startswith("Management Science")
     assert any(a["name"] == guarantor["name"] or a.get("sameAs", "").endswith(guarantor["orcid"])
                for a in article["author"]) or article["author"]
     assert f'<meta property="og:image" content="{BASE}/og-card.png">' in head
@@ -45,7 +45,9 @@ def test_home_and_fixed_files(env):
     publish(write(tmp, doc_in("1803", "Forecasting study")), **ctx)
     home = (ctx["published_dir"] / "index.html").read_text()
     kinds = [json.loads(b)["@type"] for b in re.findall(r'type="application/ld\+json">(.*?)</script>', home, re.S)]
-    assert kinds == ["Organization", "WebSite"] and 'property="og:title" content="EntryLib"' in home
+    assert kinds == ["Organization", "WebSite"]
+    assert 'property="og:title" content="EntryLib: Citable Research Entries for AI"' in home
+    assert "<title>EntryLib: Citable Research Entries for AI</title>" in home
     sitemap = (ctx["published_dir"] / "sitemap.xml").read_text()
     assert f"<loc>{BASE}/read/social-sciences/decision-sciences</loc>" in sitemap
     assert f"<loc>{BASE}/read/social-sciences/decision-sciences/management-science-and-operations-research</loc>" \
@@ -54,7 +56,7 @@ def test_home_and_fixed_files(env):
 
 def test_area_addresses(app_client):
     r = app_client.get("/read/social-sciences/decision-sciences")
-    assert r.status_code == 200 and "<title>Decision Sciences: papers and claims · EntryLib</title>" in r.text
+    assert r.status_code == 200 and "<title>Decision Sciences: entries and claims · EntryLib</title>" in r.text
     assert 'rel="canonical" href="https://entrylib.test/read/social-sciences/decision-sciences"' in r.text
     r = app_client.get("/read", params={"area": "18", "view": "claims"}, follow_redirects=False)
     assert r.status_code == 301 and r.headers["location"] == "/read/social-sciences/decision-sciences?view=claims"

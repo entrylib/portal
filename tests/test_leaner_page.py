@@ -48,12 +48,12 @@ def test_the_breakdown_lists_each_kind_of_problem_once():
         "P3": {"check": "unchecked_assumption", "group": "open", "cost": 1, "claims": ["C1"],
                "objects": ["C31"], "text": "Assumption C31 is not checked: Sizes are continuous.",
                "fix": "Test the assumption."}}}
-    html = score_html._paper_problems(scores, ["P1", "P2", "P3"])
+    html = score_html._entry_problems(scores, ["P1", "P2", "P3"])
     assert html.count("<li>") == 2 and html.count("Test the assumption.") == 1
     assert '<span class="cost">−3</span>' in html and "Assumptions not checked" in html
     assert '<td><a href="#C30">C30</a></td><td>The errors are independent.</td><td class="num">−3</td>' in html
     assert '<td class="num" title="C1, C2">2 claims</td>' in html and '<td class="num" title="C1">1 claim</td>' in html
-    one = score_html._paper_problems(scores, ["P1", "P2"])                # one of a kind: an entry of its own
+    one = score_html._entry_problems(scores, ["P1", "P2"])                # one of a kind: an entry of its own
     assert "<table" not in one and one.count("<li>") == 2
 
 
@@ -66,7 +66,7 @@ def test_the_artefacts_pop_up_says_what_each_file_is_and_who_uses_it():
         "evidence": [{"id": "E1", "artefact": "A2", "artefacts": ["A1"]}],
         "claims": [{"id": "C1", "support": [{"evidence": "E1"}]}, {"id": "C2", "artefacts": ["A1"]}]}
     html = site.artefacts_help(doc, "2026.000001")
-    assert html.startswith('<template id="artefacts-help">') and "2 files behind the paper: 1 public" in html
+    assert html.startswith('<template id="artefacts-help">') and "2 files behind the entry: 1 public" in html
     assert "all pinned to a fixed version" in html and "Licences: MIT (1), none stated (1)." in html
     assert html.index("<h3>Tables") < html.index("<h3>Code")
     assert '<a href="https://github.com/o/r/blob/' in html and ">run.py</a>" in html

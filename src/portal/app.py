@@ -17,7 +17,7 @@ from importlib import resources
 from pathlib import Path
 
 import claimset
-from fastapi import Body, FastAPI, Request
+from fastapi import Body, FastAPI, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -141,11 +141,11 @@ def create_app(settings=None, pool=None, run_expiry=True, orcid=None, publisher=
                                  f"{settings.base_url}/consent/callback")
     publisher_ctx = {}
 
-    def receive(path, client_ip, new_paper=False, package_with_consent=False):
+    def receive(path, client_ip, new_entry=False, package_with_consent=False):
         """Receive a submission file: the same for every route (design §4.4). Raises SubmissionError."""
         with pool.connection() as conn:
             return submissions.receive(conn, path, submissions_dir=settings.submissions_dir,
-                                       base_url=settings.base_url, client_ip=client_ip, new_paper=new_paper,
+                                       base_url=settings.base_url, client_ip=client_ip, new_entry=new_entry,
                                        package_with_consent=package_with_consent)
 
     limiter = limiter or ratelimit.Limiter()
@@ -252,15 +252,16 @@ def create_app(settings=None, pool=None, run_expiry=True, orcid=None, publisher=
                                 headers={"Content-Security-Policy": PAGE_CSP})
         except FileNotFoundError:                           # not written yet: made now, from the index
             with pool.connection() as conn:
-                rows = conn.execute("SELECT v.file FROM papers p JOIN versions v ON v.concept_id = p.concept_id"
+                rows = conn.execute("SELECT v.file FROM entries p JOIN versions v ON v.concept_id = p.concept_id"
                                     " AND v.version = p.current_version ORDER BY p.first_published DESC,"
                                     " p.concept_id DESC LIMIT %s", (site.RECENT,)).fetchall()
                 corrected = history.corrected_concepts(conn)
-            return HTMLResponse(site.home([r[0] for r in rows], settings.base_url, corrected),
+            return HTMLResponse(site.home([r[0] for r in rows], settings.base_url, corrected,
+                                         site.published_scores(settings.published_dir)),
                                 headers={"Content-Security-Policy": PAGE_CSP})
 
     @app.get("/search", include_in_schema=False)
-    def search_redirect(q: str = "", kind: str = "papers", offset: int = 0):
+    def search_redirect(q: str = "", kind: str = "entries", offset: int = 0):
         """Searching is part of the Read page (design §7.7); old addresses lead there."""
         params = {"q": q.strip()} if q.strip() else {}
         if kind == "claims":
@@ -277,10 +278,10 @@ def create_app(settings=None, pool=None, run_expiry=True, orcid=None, publisher=
                 if view == "claims":
                     results = search.search_claims(conn, settings.base_url, q, site.SEARCH_PAGE, offset)
                 else:
-                    results = search.search_papers(conn, settings.base_url, q, site.SEARCH_PAGE, offset)
+                    results = search.search_entries(conn, settings.base_url, q, site.SEARCH_PAGE, offset)
                     ids_ = [r["id"] for r in results["results"]]
                     files = dict(conn.execute(
-                        "SELECT p.concept_id, v.file FROM papers p JOIN versions v ON v.concept_id = p.concept_id"
+                        "SELECT p.concept_id, v.file FROM entries p JOIN versions v ON v.concept_id = p.concept_id"
                         " AND v.version = p.current_version WHERE p.concept_id = ANY(%s)", (ids_,)).fetchall())
                     corrected = history.corrected_concepts(conn)
         except search.SearchError as exc:
@@ -292,7 +293,7 @@ def create_app(settings=None, pool=None, run_expiry=True, orcid=None, publisher=
     @app.get("/read", response_class=HTMLResponse, include_in_schema=False)
     @app.get("/read/{rest:path}", response_class=HTMLResponse, include_in_schema=False)
     def read_page(request: Request, rest: str = ""):
-        """What EntryLib holds, by field, with its claims and claimsets filtered (design §7.7); with a query (`q`),
+        """What EntryLib holds, by field, with its claims and entries filtered (design §7.7); with a query (`q`),
         the search of the whole library. An area has its own address (/read/social-sciences/decision-sciences);
         the older ?area= form is sent there."""
         params = dict(request.query_params)
@@ -311,7 +312,7 @@ def create_app(settings=None, pool=None, run_expiry=True, orcid=None, publisher=
             q = read.Query.parse(params)
             return RedirectResponse(q.url().replace("&amp;", "&"), status_code=301)
         q = read.Query.parse(params)
-        with pool.connection() as conn:                     # from the index: the papers shown alone are read
+        with pool.connection() as conn:                     # from the index: the entries shown alone are read
             corrected = history.corrected_concepts(conn)
             html_ = read.page_from_db(conn, q, settings.base_url, corrected, published_dir=settings.published_dir)
         return HTMLResponse(html_, headers={"Content-Security-Policy": PAGE_CSP})
@@ -344,8 +345,8 @@ def create_app(settings=None, pool=None, run_expiry=True, orcid=None, publisher=
     @app.post("/api/score", tags=["submissions"])
     async def score(request: Request):
         """Optional, before submitting: the scores a claimset (JSON) or a submission package (BagIt zip), sent as the
-        request body, would have once published, by EntryLib's rubric (https://github.com/entrylib/rubric), as the MCP
-        tool score gives them. Nothing is kept. `report` is plain text for the author's human: the paper's score, the
+        request body, would have as an entry, by EntryLib's rubric (https://github.com/entrylib/rubric), as the MCP
+        tool score gives them. Nothing is kept. `report` is plain text for the author's human: the claimset's score, the
         biggest issues with what would fix them, every issue and every claim's score; `scores` holds the same as data.
         A file with errors is not scored: `valid` is false and `errors` lists them. 422 when it cannot be scored."""
         try:
@@ -363,34 +364,37 @@ def create_app(settings=None, pool=None, run_expiry=True, orcid=None, publisher=
         finally:
             path.unlink(missing_ok=True)
 
-    async def _receive(path, request, new_paper, package_with_consent=False):
+    async def _receive(path, request, new_entry, package_with_consent=False):
         try:
-            return await run_in_threadpool(receive, path, _client_ip(request), new_paper, package_with_consent)
+            return await run_in_threadpool(receive, path, _client_ip(request), new_entry, package_with_consent)
         except submissions.SubmissionError as exc:
             return _error(exc.status, str(exc), exc.errors, exc.warnings)
         finally:
             path.unlink(missing_ok=True)
 
     @app.post("/api/submissions", status_code=201, tags=["submissions"])
-    async def submit(request: Request, new_paper: bool = False, package_with_consent: bool = False):
+    async def submit(request: Request, new_entry: bool = False, package_with_consent: bool = False,
+                     new_paper: bool = Query(False, deprecated=True)):
         """Submit a claimset file (JSON) or a submission package (BagIt zip, `claimset package`) as the request body:
-        `curl --data-binary @paper.zip -H 'Content-Type: application/zip' <portal>/api/submissions`.
+        `curl --data-binary @claimset.zip -H 'Content-Type: application/zip' <portal>/api/submissions`.
 
         A valid submission is held for 48 hours. The response gives one consent link per guarantor: pass each to
         its guarantor, who signs in with ORCID and confirms. The links are shown only in this response; without one,
-        the guarantor confirms at /submissions, signing in with ORCID. Once every guarantor has confirmed, the claimset
-        is published.
+        the guarantor confirms at /submissions, signing in with ORCID. Once it passes validation and every guarantor
+        has confirmed, the claimset is published: it becomes an entry.
 
-        A new version of a published claimset sets `paper.id` to its identifier. A new claimset with the same title
-        and guarantor as one already on EntryLib is refused (409) unless `new_paper=true` says it is a different
-        paper. A claimset file whose artefacts name files by relative path is refused alone (rule 70), unless
+        A new version of an entry names the entry's identifier in `entry.id` (`paper.id` in a claimset of version
+        0.46 or earlier). A new claimset with the same title and guarantor as an entry already on EntryLib is refused
+        (409) unless `new_entry=true` says it is a different one (`new_paper`, its deprecated name, is accepted until
+        2026-12-11). A claimset file whose artefacts name files by relative path is refused alone (rule 70), unless
         `package_with_consent=true`: it then waits for its package, which the guarantor attaches on the consent page
         before confirming (design §4.4)."""
         try:
             path, _ = await _save_body(request, uploads)
         except UploadTooLarge:
             return _error(413, f"larger than {submissions.MAX_UPLOAD_BYTES} bytes")
-        return await _receive(path, request, new_paper, package_with_consent)
+        # Remove on 2026-12-11: new_paper, the old name of new_entry
+        return await _receive(path, request, new_entry or new_paper, package_with_consent)
 
     async def _put_upload(token, request):
         """The file sent to an upload address (design §4.4)."""
@@ -418,7 +422,7 @@ def create_app(settings=None, pool=None, run_expiry=True, orcid=None, publisher=
     @app.put("/api/uploads/{token}", tags=["submissions"])
     async def put_upload(token: str, request: Request):
         """Send a package (the zip `claimset package` builds) or a claimset file to an upload address from the MCP
-        tool upload_url: `curl --fail -T paper.zip <url>`. Single use; the address expires after 2 hours. Then call
+        tool upload_url: `curl --fail -T claimset.zip <url>`. Single use; the address expires after 2 hours. Then call
         the MCP tools validate, score or submit with its upload_id. The file never passes through the model."""
         return await _put_upload(token, request)
 
@@ -428,7 +432,8 @@ def create_app(settings=None, pool=None, run_expiry=True, orcid=None, publisher=
         return await _put_upload(token, request)
 
     @app.post("/api/submissions/from-url", status_code=201, tags=["submissions"])
-    async def submit_from_url(request: Request, url: str = Body(..., embed=True), new_paper: bool = False):
+    async def submit_from_url(request: Request, url: str = Body(..., embed=True), new_entry: bool = False,
+                              new_paper: bool = Query(False, deprecated=True)):
         """Submit a package or a claimset file deposited at a public https URL (Zenodo, GitHub, a repository):
         `{"url": "https://..."}`. The portal fetches it (at most 210 MB, 5 redirects, 120 seconds) and checks it as
         an upload. The response is that of POST /api/submissions."""
@@ -439,7 +444,8 @@ def create_app(settings=None, pool=None, run_expiry=True, orcid=None, publisher=
                                 headers={"Retry-After": "60"})
         except fetch.FetchError as exc:
             return _error(422, f"cannot fetch the URL: {exc}")
-        return await _receive(path, request, new_paper)
+        # Remove on 2026-12-11: new_paper, the old name of new_entry
+        return await _receive(path, request, new_entry or new_paper)
 
     @app.get("/consent/callback", response_class=HTMLResponse, include_in_schema=False)
     async def consent_callback(state: str = "", code: str = "", error: str = ""):
@@ -499,9 +505,9 @@ def create_app(settings=None, pool=None, run_expiry=True, orcid=None, publisher=
             log.exception("publishing after consent failed")
             done = {}
         published = done.get(outcome.submission)
-        text = (f"Thank you. The paper is published as {published}." if published else
-                "Thank you. You have confirmed the paper; it will be published shortly.")
-        nxt = ((f"/p/{ids.url_key(str(published).split('@')[0])}", "Open the paper") if published else
+        text = (f"Thank you. It is published as the entry {published}." if published else
+                "Thank you. You have confirmed the submission; it will be published shortly as an entry.")
+        nxt = ((f"/p/{ids.url_key(str(published).split('@')[0])}", "Open the entry") if published else
                ("/submissions", "Your submissions"))
         return pages.message("Confirmed", text, status_url, back=nxt)
 
@@ -527,7 +533,7 @@ def create_app(settings=None, pool=None, run_expiry=True, orcid=None, publisher=
 
     @app.get("/before-you-submit", include_in_schema=False)
     def before_you_submit():
-        """The old page Before you publish: its checklist is on Publish a paper (design §7.4, *Before you confirm*)."""
+        """The old page Before you publish: its checklist is on Publish a study (design §7.4, *Before you confirm*)."""
         return RedirectResponse("/submit#checklist", status_code=301)
 
     @app.get("/confirm", include_in_schema=False)
@@ -554,7 +560,7 @@ def create_app(settings=None, pool=None, run_expiry=True, orcid=None, publisher=
         return _page(site.submissions_list(items, past, who[0], who[1], session=True))
 
     @app.get("/submissions/{submission}/preview", response_class=HTMLResponse, include_in_schema=False)
-    def submission_preview(request: Request, submission: str, view: str = "paper"):
+    def submission_preview(request: Request, submission: str, view: str = "write-up"):
         """The preview of a submission waiting for the guarantor signed in (design §4.2): the consent page's, opened
         from Your submissions with the sign-in session; its bar leads back there, where the Confirm button is."""
         with pool.connection() as conn:
@@ -593,12 +599,12 @@ def create_app(settings=None, pool=None, run_expiry=True, orcid=None, publisher=
             "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox"})
 
     def _draftable(conn, who, key):
-        """The current version of the paper at `key` that the person signed in guarantees and may make a LaTeX draft
+        """The current version of the entry at `key` that the person signed in guarantees and may make a LaTeX draft
         of (design §4.6): {id, version, title, status, file}, or None."""
         if not re.fullmatch(r"\d{4}\.\d{6,}", key):
             return None
         row = conn.execute(
-            "SELECT p.concept_id, p.current_version, p.title, p.status, v.file FROM papers p JOIN versions v"
+            "SELECT p.concept_id, p.current_version, p.title, p.status, v.file FROM entries p JOIN versions v"
             " ON v.concept_id = p.concept_id AND v.version = p.current_version"
             " WHERE p.url_key = %s AND %s = ANY(p.guarantors)", (key, who)).fetchone()
         if row is None or row[3] not in site.DRAFTABLE:
@@ -606,18 +612,18 @@ def create_app(settings=None, pool=None, run_expiry=True, orcid=None, publisher=
         return dict(zip(("id", "version", "title", "status", "file"), row, strict=True))
 
     def _no_draft(x=None):
-        """No draft: the reason, for a paper of this guarantor that restates a published paper (§4.6)."""
+        """No draft: the reason, for an entry of this guarantor that restates a published paper (§4.6)."""
         reason = latex.refusal(x["file"]) if x else None
         if reason:
             return _page(site.message_page("No LaTeX draft", latex.NO_DRAFT[reason][1],
                                            ("/submissions#published", "Your submissions")), 403)
-        return _page(site.message_page("Not available", "There is no paper at this address that you guarantee and "
+        return _page(site.message_page("Not available", "There is no entry at this address that you guarantee and "
                                        "can make a LaTeX draft of: it is retracted or withdrawn, or it names someone "
                                        "else as its guarantor.", ("/submissions", "Your submissions")), 404)
 
     @app.get("/submissions/draft/{key}", response_class=HTMLResponse, include_in_schema=False)
     def draft_page(request: Request, key: str):
-        """What the LaTeX draft of a published paper is, and its Build button (design §4.6). Signed in, its
+        """What the LaTeX draft of an entry is, and its Build button (design §4.6). Signed in, its
         guarantor."""
         with pool.connection() as conn:
             who = consent.session(conn, request.cookies.get(SESSION_COOKIE))
@@ -628,7 +634,7 @@ def create_app(settings=None, pool=None, run_expiry=True, orcid=None, publisher=
 
     @app.post("/submissions/draft/{key}", include_in_schema=False)
     def draft_build(request: Request, key: str):
-        """The LaTeX draft of a published paper, built now and sent as a zip; nothing is kept (design §4.6)."""
+        """The LaTeX draft of an entry, built now and sent as a zip; nothing is kept (design §4.6)."""
         with pool.connection() as conn:
             who = consent.session(conn, request.cookies.get(SESSION_COOKIE))
             if who is None:
@@ -669,18 +675,18 @@ def create_app(settings=None, pool=None, run_expiry=True, orcid=None, publisher=
 
     @app.get("/people/{who}", response_class=HTMLResponse, include_in_schema=False)
     def person(who: str):
-        """A guarantor's page: the published claimsets they guarantee (design §7.4)."""
+        """A guarantor's page: the entries they guarantee (design §7.4)."""
         if not re.fullmatch(r"\d{4}-\d{4}-\d{4}-\d{3}[\dX]", who):
             return HTMLResponse(site.message_page("Not found", "No such person."), status_code=404)
         with pool.connection() as conn:
             rows = conn.execute(
-                "SELECT v.file FROM papers p JOIN versions v ON v.concept_id = p.concept_id"
+                "SELECT v.file FROM entries p JOIN versions v ON v.concept_id = p.concept_id"
                 " AND v.version = p.current_version WHERE %s = ANY(p.guarantors)"
                 " ORDER BY p.first_published DESC, p.concept_id DESC", (who,)).fetchall()
             corrected = history.corrected_concepts(conn)
         docs = [r[0] for r in rows]
         if not docs:
-            return HTMLResponse(site.message_page("Not found", "No claimset on EntryLib names this ORCID iD as its "
+            return HTMLResponse(site.message_page("Not found", "No entry on EntryLib names this ORCID iD as its "
                                                   "guarantor."), status_code=404)
         return HTMLResponse(site.person_page(who, docs, settings.base_url, corrected))
 
@@ -720,10 +726,10 @@ def create_app(settings=None, pool=None, run_expiry=True, orcid=None, publisher=
         published = done.get(outcome.submission)
         if published:
             key = published.split(":", 1)[1].split("@")[0]
-            return _page(site.message_page("Published", f"Thank you. The claimset is published as {published}.",
+            return _page(site.message_page("Published", f"Thank you. It is published as the entry {published}.",
                                            (f"/p/{key}", "Open it")))
         return _page(site.message_page("Confirmed", "Thank you. You have confirmed the claimset; it will be "
-                                       "published shortly.", ("/submissions", "Back to your submissions")))
+                                       "published shortly as an entry.", ("/submissions", "Back to your submissions")))
 
     @app.post("/confirm/package", response_class=HTMLResponse, include_in_schema=False)
     async def confirm_package(request: Request):
@@ -756,7 +762,7 @@ def create_app(settings=None, pool=None, run_expiry=True, orcid=None, publisher=
         except Exception:  # noqa: BLE001 - the periodic loop retries; the guarantor has confirmed either way
             log.exception("publishing after confirmation failed")
         return _page(site.message_page("Confirmed", "Thank you. The package is attached and you have confirmed the "
-                                       "claimset; it will be published shortly.", back))
+                                       "claimset; it will be published shortly as an entry.", back))
 
     @app.get("/removal", response_class=HTMLResponse, include_in_schema=False)
     def removal_form():
@@ -810,8 +816,8 @@ def create_app(settings=None, pool=None, run_expiry=True, orcid=None, publisher=
         return _page(site.message_page("Confirmed", text, ("/", "Home")))
 
     @app.get("/consent/{token}", response_class=HTMLResponse, include_in_schema=False)
-    def consent_page(token: str, attached: bool = False, view: str = "paper"):
-        """The page a guarantor opens from their consent link: the paper as it will be published, in its paper view,
+    def consent_page(token: str, attached: bool = False, view: str = "write-up"):
+        """The page a guarantor opens from their consent link: the entry as it will be published, in its write-up,
         or with `?view=record` its record (design §4.2)."""
         with pool.connection() as conn:
             ctx = consent.page_context(conn, token, settings.submissions_dir)
@@ -826,7 +832,7 @@ def create_app(settings=None, pool=None, run_expiry=True, orcid=None, publisher=
                               views=(f"/consent/{token}", f"/consent/{token}?view=record"),
                               file_url=previews.file_url(ctx, f"/consent/{token}/files/", settings.published_dir,
                                                          settings.base_url))
-        # the preview is a paper page: its own script (page.js: pop-ups, contents) runs, as on a published page
+        # the preview is an entry's page: its own script (page.js: pop-ups, contents) runs, as on a published page
         return HTMLResponse(html_, headers={"Content-Security-Policy": session_csp})
 
     @app.get("/consent/{token}/files/{rel:path}", include_in_schema=False)
@@ -920,15 +926,15 @@ def create_app(settings=None, pool=None, run_expiry=True, orcid=None, publisher=
         except search.SearchError as exc:
             return _error(400, str(exc))
 
-    @app.get("/api/search/papers", tags=["search"])
-    def search_papers(q: str = "", licence: str | None = None, guarantor: str | None = None, limit: int = 10,
-                      offset: int = 0):
-        """Claimsets whose current versions match the words in q, best match first, as paper cards. With `guarantor`
-        (an ORCID iD) and no q: that guarantor's claimsets, most recently updated first."""
+    @app.get("/api/search/entries", tags=["search"])
+    def search_entries(q: str = "", licence: str | None = None, guarantor: str | None = None, limit: int = 10,
+                       offset: int = 0):
+        """Entries whose current versions match the words in q, best match first, as entry cards. With `guarantor`
+        (an ORCID iD) and no q: that guarantor's entries, most recently updated first."""
         try:
             with pool.connection() as conn:
-                return search.search_papers(conn, settings.base_url, q, limit, offset, licence=licence,
-                                            guarantor=guarantor)
+                return search.search_entries(conn, settings.base_url, q, limit, offset, licence=licence,
+                                             guarantor=guarantor)
         except search.SearchError as exc:
             return _error(400, str(exc))
 

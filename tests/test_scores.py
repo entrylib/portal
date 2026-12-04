@@ -22,13 +22,13 @@ def test_scores_are_written_and_shown(env):
     p = ctx["published_dir"] / "p"
     data = json.loads((p / f"{KEY}.score.json").read_text())
     assert data == json.loads((p / f"{KEY}@v1.score.json").read_text())
-    assert data["rubric"] == scores.version() and data["paper"]["score"] is not None
+    assert data["rubric"] == scores.version() and data["claimset"]["score"] is not None
     assert data["note"].startswith("Scores are computed by rules")
     page = (p / f"{KEY}.html").read_text()
-    paper = data["paper"]
+    paper = data["claimset"]
     num = f'aria-label="Support {paper["score"]} of 100: why">{paper["score"]}</a>'
-    assert 'class="score-num" href="#score" data-popup="score-paper"' in page and num in page
-    assert 'id="score"' in page and 'id="score-paper"' in page and '<a href="#score">Score</a>' in page
+    assert 'class="score-num" href="#score" data-popup="score-entry"' in page and num in page
+    assert 'id="score"' in page and 'id="score-entry"' in page and '<a href="#score">Score</a>' in page
     for cid in data["claims"]:
         assert f'id="score-{cid}"' in page
         assert f'href="#score-{cid}" data-popup="score-{cid}"' in page
@@ -37,7 +37,7 @@ def test_scores_are_written_and_shown(env):
     assert "SCORES" in (p / f"{KEY}.read.html").read_text()
     issues = (p / f"{KEY}.issues.txt").read_text()
     assert issues == (p / f"{KEY}@v1.issues.txt").read_text() and "To fix:" in issues
-    assert all(f"{pid}. " in issues for pid in data["paper"]["problems"])
+    assert all(f"{pid}. " in issues for pid in data["claimset"]["problems"])
     assert page.count(f'href="/p/{KEY}@v1.issues.txt"') == 2            # the panel and the section Score
 
 
@@ -74,16 +74,16 @@ def test_the_rubric_reads_the_validators_warnings(monkeypatch):
     real = scores._warnings
     monkeypatch.setattr(scores, "_warnings", lambda doc: seen.setdefault("w", real(doc)))
     doc = example()
-    doc["paper"]["id"] = "entrylib:2026.000001"
+    doc["entry"]["id"] = "entrylib:2026.000001"
     result = scores.compute(None, doc)
-    assert isinstance(seen["w"], list) and result["paper"]["lowest_score"] is not None
+    assert isinstance(seen["w"], list) and result["claimset"]["lowest_score"] is not None
     assert "the mean of its" in scores.text(result) and "The mean of its" in score_html.section(result)
-    assert scores.paper_score(doc)["score"] == result["paper"]["score"]       # lists and pages agree
+    assert scores.entry_score(doc)["score"] == result["claimset"]["score"]       # lists and pages agree
 
 
 def test_without_scores_the_page_shows_a_dash():
     doc = example()
-    doc["paper"].update({"id": "entrylib:2026.000001", "version": 1, "date": "2026-11-10", "status": "active"})
+    doc["entry"].update({"id": "entrylib:2026.000001", "version": 1, "date": "2026-11-10", "status": "active"})
     page = site.claimset_page(doc, base_url="https://entrylib.org", listing=[])
     assert '<p class="score">–</p>' in page and 'id="score"' not in page and 'class="lights"' in page
     assert score_html.marker(None)({"id": "C1"}, "claim") is None              # the package's light then
@@ -94,11 +94,11 @@ def test_close_match_with_an_earlier_claimset(env):
     first = example()
     publish(write(tmp, first, "a.claimset.json"), **ctx)
     second = example()
-    second["paper"]["title"] = "A different study of the same thing"
+    second["study"]["title"] = "A different study of the same thing"
     ctx2 = {**ctx, "today": ctx["today"].replace(day=ctx["today"].day + 1)}
     concept, _ = publish(write(tmp, second, "b.claimset.json"), **ctx2)
     data = json.loads((ctx["published_dir"] / "p" / f"{concept.split(':')[1]}.score.json").read_text())
-    principal = data["paper"]["principal"][0]
+    principal = data["claimset"]["principal"][0]
     n = data["novelty"][principal]
     assert n["checked"] and n["check"] == "unacknowledged"
     assert n["matches"][0]["claim"] == f"entrylib:2026.000001#{principal}"
@@ -109,7 +109,7 @@ def test_close_match_with_an_earlier_claimset(env):
 def test_lists_show_support(env):
     ctx, tmp = env
     publish(write(tmp, example()), **ctx)
-    score = json.loads((ctx["published_dir"] / "p" / f"{KEY}.score.json").read_text())["paper"]
+    score = json.loads((ctx["published_dir"] / "p" / f"{KEY}.score.json").read_text())["claimset"]
     for page in ("index.html", "all.html"):
         text = (ctx["published_dir"] / page).read_text()
         assert f'<span class="card-score-num">{score["score"]}</span>' in text, page
@@ -146,7 +146,7 @@ def test_a_failing_rubric_leaves_out_the_scores_and_nothing_else(env, monkeypatc
     p = ctx["published_dir"] / "p"
     assert (p / f"{KEY}.html").exists() and (p / f"{KEY}@v1.json").exists()
     assert not (p / f"{KEY}.score.json").exists()
-    assert ctx["conn"].execute("SELECT current_version FROM papers").fetchall() == [(1,)]
+    assert ctx["conn"].execute("SELECT current_version FROM entries").fetchall() == [(1,)]
     err = capsys.readouterr().err
     assert "RUBRIC ERROR while scoring entrylib:2026.000001@v1" in err and "a bug in the rubric" in err
 
@@ -162,7 +162,7 @@ def test_a_failed_query_of_the_rubric_does_not_abort_a_rebuild(env, monkeypatch,
     for f in (ctx["published_dir"] / "p").glob("*.score.json"):          # no score kept
         f.unlink()
     reindex(ctx["conn"], ctx["registry"], ctx["published_dir"], BASE)
-    rows = ctx["conn"].execute("SELECT concept_id, current_version FROM papers ORDER BY 1").fetchall()
+    rows = ctx["conn"].execute("SELECT concept_id, current_version FROM entries ORDER BY 1").fetchall()
     assert rows == [("entrylib:2026.000001", 1), ("entrylib:2026.000002", 1)]
     assert "RUBRIC ERROR" in capsys.readouterr().err
 
@@ -191,7 +191,7 @@ def test_cited_claims_published_here_go_to_the_rubric(tmp_path, monkeypatch):
 
     def assess(doc, find=None, warnings=None, cited=None):
         seen["cited"] = cited
-        return {"rubric": "9.9", "claims": {}, "paper": None, "problems": {}, "novelty": {}}
+        return {"rubric": "9.9", "claims": {}, "claimset": None, "problems": {}, "novelty": {}}
     monkeypatch.setattr(scores.rubric, "assess", assess)
     doc = example()
     doc.setdefault("references", []).append({"id": "B77", "target": target, "id_type": "claimset"})
@@ -220,7 +220,7 @@ def test_novelty_is_named_once(tmp_path):
     for c in doc["claims"]:
         if c.get("novelty") == "no_prior_found":
             c["novelty"] = "extension"
-    doc["paper"].update(id="entrylib:2026.000001", version=1, date="2026-11-14", status="active")
+    doc["entry"].update(id="entrylib:2026.000001", version=1, date="2026-11-14", status="active")
     scored = site.claimset_page(doc, base_url=BASE, listing=[{"version": 1}], scores=scores.compute(None, doc))
     for line in re.findall(r'<p class="cs-claim-meta">.*?</p>', scored, re.S):
         assert line.count("extends earlier work") <= 1, line
@@ -253,3 +253,12 @@ def test_a_score_is_computed_once_per_version_and_rubric(env, monkeypatch):
     monkeypatch.setattr(site, "fingerprint", lambda: "rubric 9.9")     # the site's fingerprint, faked here)
     reindex(ctx["conn"], ctx["registry"], out, BASE)
     assert computed == [1]
+
+
+def test_scores_held_under_paper_are_scored_again():
+    """Rubric 0.9.1 names the whole claimset's score `claimset` (it was `paper`) without a new rubric version: a score
+    file that has `paper` is out of date, so the rebuild after the update scores it again (design §2, principle 8)."""
+    claims = {"C1": {"score": 90, "band": "well"}}
+    assert scores.current({"rubric": scores.version(), "claims": claims, "claimset": {"score": 90}})
+    assert not scores.current({"rubric": scores.version(), "claims": claims, "paper": {"score": 90}})
+    assert not scores.current({"rubric": "0.1", "claims": claims, "claimset": {"score": 90}})

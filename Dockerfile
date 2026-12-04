@@ -20,7 +20,7 @@ COPY --from=deps /tmp/requirements.txt /tmp/requirements.txt
 RUN pip install -r /tmp/requirements.txt
 # The scoring rubric (design §7.6), from PyPI; the image builds without it (the pages then show "–" for scores), and
 # deploy/start.sh updates it at each start.
-RUN pip install "entrylib-rubric>=0.4" \
+RUN pip install "entrylib-rubric>=0.9.1" \
  || echo "portal: the rubric could not be installed; scores will show –"
 COPY pyproject.toml README.md LICENSE ./
 COPY src ./src
