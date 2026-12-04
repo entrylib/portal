@@ -68,6 +68,7 @@ from .chrome import (  # noqa: F401 - the shell and its constants, used here and
     CONTACT,
     FEED_ENTRIES,
     FOOTER,
+    HOME_TITLE,
     ICONS,
     MARK,
     NAV,
@@ -1162,7 +1163,7 @@ def home_meta(base_url):
     web = {"@context": "https://schema.org", "@type": "WebSite", "name": SITE, "url": base_url,
            "description": "The Open Library of Machine Readable Entries: the registry where research becomes "
                           "accountable entries, claims with what each rests on, for people and AI."}
-    return _ld(org) + _ld(web) + _og(SITE, web["description"], base_url + "/", base_url)
+    return _ld(org) + _ld(web) + _og(HOME_TITLE, web["description"], base_url + "/", base_url)
 
 
 # --- cards, home, all, feed -------------------------------------------------------------------------------------------
@@ -1255,9 +1256,10 @@ def home(docs, base_url=None, corrected=None):
             f'<div class="cards">{cards}</div>'
             + ('<p class="more-entries"><a class="button-quiet" href="/all">All entries \u2192</a></p>'
                if len(docs) > RECENT else "") + '</section></div>')
-    return shell(SITE, main, description="EntryLib is the registry where claimsets, an open standard for research "
-                 "that people and AI can read and check, become accountable research entries: each study broken "
-                 "down into its findings, each with what it rests on. It complements journals.",
+    return shell(HOME_TITLE, main,
+                 description="EntryLib is the registry where claimsets, an open standard for research that people "
+                 "and AI can read and check, become accountable research entries: each study broken down into its "
+                 "findings, each with what it rests on. It complements journals.",
                  head=home_meta(base_url) if base_url else "", canonical=f"{base_url}/" if base_url else None)
 
 
