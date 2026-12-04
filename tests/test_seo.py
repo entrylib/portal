@@ -45,7 +45,9 @@ def test_home_and_fixed_files(env):
     publish(write(tmp, doc_in("1803", "Forecasting study")), **ctx)
     home = (ctx["published_dir"] / "index.html").read_text()
     kinds = [json.loads(b)["@type"] for b in re.findall(r'type="application/ld\+json">(.*?)</script>', home, re.S)]
-    assert kinds == ["Organization", "WebSite"] and 'property="og:title" content="EntryLib"' in home
+    assert kinds == ["Organization", "WebSite"]
+    assert 'property="og:title" content="EntryLib: Citable Research Entries for AI"' in home
+    assert "<title>EntryLib: Citable Research Entries for AI</title>" in home
     sitemap = (ctx["published_dir"] / "sitemap.xml").read_text()
     assert f"<loc>{BASE}/read/social-sciences/decision-sciences</loc>" in sitemap
     assert f"<loc>{BASE}/read/social-sciences/decision-sciences/management-science-and-operations-research</loc>" \

@@ -14,6 +14,8 @@ from importlib import resources
 from . import page as pageview
 
 SITE = "EntryLib"
+#: The home page's title (design §7.4, *Home page*): in the browser's tab and in link previews.
+HOME_TITLE = "EntryLib: Citable Research Entries for AI"
 CONTACT = "mail@entrylib.org"
 SOURCE_CODE = "https://github.com/entrylib/portal"
 CLAIMSET_REPO = "https://github.com/entrylib/claimset"
@@ -154,7 +156,7 @@ def _with_for_ai(main, line):
 def shell(title, main, *, active=None, description="", head="", canonical=None, script=None, ai=None):
     """A whole page: head, site header, `main` (HTML), footer. A Page, which keeps its arguments. `ai`: the page's
     own line for AI assistants (for_ai()); without it, a page that has none points to /llms.txt."""
-    full = title if title == SITE else f"{title} · {SITE}"
+    full = title if title in (SITE, HOME_TITLE) else f"{title} · {SITE}"
     meta = f'<meta name="description" content="{esc(description)}">' if description else ""
     canon = f'<link rel="canonical" href="{esc(canonical)}">' if canonical else ""
     page = Page("<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">"
