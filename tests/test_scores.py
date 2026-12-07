@@ -262,3 +262,24 @@ def test_scores_held_under_paper_are_scored_again():
     assert scores.current({"rubric": scores.version(), "claims": claims, "claimset": {"score": 90}})
     assert not scores.current({"rubric": scores.version(), "claims": claims, "paper": {"score": 90}})
     assert not scores.current({"rubric": "0.1", "claims": claims, "claimset": {"score": 90}})
+
+
+def test_list_cards_read_the_written_score_and_never_validate_again(env, monkeypatch):
+    """A card's score is the one written with the version (its page's), read once; computing it validated the whole
+    file on every visit to Read or search, seconds for a large one."""
+    ctx, tmp = env
+    publish(write(tmp, example()), **ctx)
+    scores.use_published(ctx["published_dir"])
+    scores._computed.clear()                                   # other tests publish the same ID
+    path = ctx["published_dir"] / "p" / "2026.000001@v1.score.json"
+    held = json.loads(path.read_text())
+    held["claimset"] = {**held["claimset"], "score": 42, "band": "low"}
+    path.write_text(json.dumps(held))
+    calls = []
+    monkeypatch.setattr(scores, "_warnings", lambda doc: calls.append(doc) or [])
+    doc = json.loads((ctx["published_dir"] / "p" / "2026.000001@v1.json").read_text())
+    assert scores.entry_score(doc)["score"] == 42 and calls == []
+    path.unlink()                                              # without it: computed once, then remembered
+    scores.entry_score(doc)
+    scores.entry_score(doc)
+    assert len(calls) == 1
