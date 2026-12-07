@@ -17,12 +17,17 @@ before it is submitted by the same functions (`claimset score`, the MCP tool sco
 """
 
 import contextlib
+import functools
 import inspect
+import json
 import re
 import sys
+from pathlib import Path
 
 from claimset.validate import entry_of
 from entrylib_pages.scoring import CHECK, LABELS, NAME, label  # noqa: F401 - shared with the pages
+
+from .ids import url_key
 
 
 def rubric_error(what, detail):
@@ -104,12 +109,16 @@ def _warnings(doc):
 
 #: score_of(global claim ID) for the cited claims published on EntryLib (use_published), or None.
 _cited = None
+#: The portal's published folder (use_published), where each version's scores are written; None until it is given.
+_folder = None
 
 
 def use_published(folder):
     """Score the cited claims published on EntryLib by their scores in `folder`, the portal's published folder
-    (rubric 0.5). Without a claimset package that reads them (before 0.42.7), they cost as any cited work."""
-    global _cited
+    (rubric 0.5), and read a published version's scores there (entry_score). Without a claimset package that reads
+    cited scores (before 0.42.7), they cost as any cited work."""
+    global _cited, _folder
+    _folder = Path(folder)
     try:
         from claimset.score import published_scores
     except ImportError:
@@ -167,10 +176,50 @@ def compute(conn, doc):
     return result
 
 
+@functools.lru_cache(maxsize=4096)
+def _stored_whole(path, mtime_ns, rubric_version):
+    """The whole claimset's score in a version's score file, while it is by the rubric installed; else None."""
+    try:
+        held = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return held["claimset"] if isinstance(held, dict) and current(held) else None
+
+
+#: {(entry ID, version, rubric version): score} computed for cards: a version's file never changes.
+_computed = {}
+
+
 def entry_score(doc):
-    """The entry's Support score for a list card, or None without the rubric or when it fails."""
+    """The entry's Support score for a list card, or None without the rubric or when it fails. A published version's
+    is the one written with its files (the indexer's, which its page shows), read once; one without that file is
+    computed once per process. Computing it on every visit validated each file shown, which took seconds for a large
+    one and made Read and search slow."""
     if rubric is None:
         return None
+    entry = entry_of(doc)
+    key = (entry.get("id"), entry.get("version"), version())
+    if isinstance(key[0], str) and isinstance(key[1], int):
+        if _folder is not None:
+            path = _folder / "p" / f"{url_key(key[0])}@v{key[1]}.score.json"
+            try:
+                held = _stored_whole(str(path), path.stat().st_mtime_ns, key[2])
+            except OSError:
+                held = None
+            if held is not None:
+                return held
+        if key in _computed:
+            return _computed[key]
+    whole = _entry_score(doc)
+    if isinstance(key[0], str) and isinstance(key[1], int) and whole is not None:
+        if len(_computed) > 4096:
+            _computed.clear()
+        _computed[key] = whole
+    return whole
+
+
+def _entry_score(doc):
+    """The entry's Support score, computed by the rubric."""
     try:
         return _with_warnings(rubric.score, doc)["claimset"]
     except Exception as exc:  # noqa: BLE001 - the rubric's failure leaves the score out, nothing else

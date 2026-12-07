@@ -138,6 +138,7 @@ def create_app(settings=None, pool=None, run_expiry=True, orcid=None, publisher=
     settings = settings or Settings.from_env()
     own_pool = pool is None
     pool = pool or make_pool(settings.database_url, min_size=1, max_size=10)
+    scores.use_published(settings.published_dir)        # list cards read each version's written scores
     uploads = settings.submissions_dir / "incoming"
     orcid = orcid or OrcidClient(settings.orcid_base, settings.orcid_client_id, settings.orcid_client_secret,
                                  f"{settings.base_url}/consent/callback")
