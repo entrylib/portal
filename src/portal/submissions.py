@@ -257,7 +257,9 @@ def receive(conn, upload, *, submissions_dir, base_url, client_ip=None, now=None
                               warnings=result.warnings)
     doc = result.doc
     study, entry = study_of(doc), entry_of(doc)
-    if study.get("origin") == "converted":
+    # converted: `origin` says so up to claimset v0.47; from v0.48 the platform assigns it, and a claimset is converted
+    # exactly when it gives converted_from (claimset spec §3.1), which files of every version give when converted
+    if study.get("origin") == "converted" or study.get("converted_from") is not None:
         raise SubmissionError("converted claimsets are published by EntryLib's conversion service, which answers for "
                               "them as conversion guarantor; this API takes native claimsets, submitted by their "
                               "guarantor")
