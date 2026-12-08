@@ -13,11 +13,16 @@ DOI = "10.1016/j.ijforecast.2025.01.001"
 JSON = {"Content-Type": "application/json"}
 
 
-def from_paper(doi=DOI, guarantor=None):
+def from_paper(doi=DOI, guarantor=None, manuscript=False):
+    """The example restating the published paper `doi`, named in `study.published_as` (from claimset v0.48 the only
+    place, rule 121), or with `manuscript` by a manuscript artefact, as files up to v0.47 could name it."""
     doc = example()
-    doc["artefacts"].append({"id": f"A{len(doc['artefacts']) + 1}", "kind": "manuscript",
-                             "uri": f"https://doi.org/{doi}", "description": "The published article",
-                             "availability": {"level": "public"}, "licence": "CC-BY-4.0"})
+    if manuscript:
+        doc["artefacts"].append({"id": f"A{len(doc['artefacts']) + 1}", "kind": "manuscript",
+                                 "uri": f"https://doi.org/{doi}", "description": "The published article",
+                                 "availability": {"level": "public"}, "licence": "CC-BY-4.0"})
+    else:
+        doc["study"]["published_as"] = {"id_type": "doi", "id": doi}
     if guarantor:
         g = next(c for c in doc["contributors"] if "guarantor" in (c.get("positions") or []))
         g.update(guarantor)
@@ -46,16 +51,16 @@ def record(monkeypatch):
 
 
 def test_the_doi_is_read_from_the_forms_a_claimset_uses():
-    assert source.doi(from_paper()) == DOI
+    assert source.doi(from_paper()) == DOI and source.doi(from_paper(manuscript=True)) == DOI
     for uri in (f"doi:{DOI.upper()}", f"http://dx.doi.org/{DOI}", DOI):
-        doc = from_paper()
+        doc = from_paper(manuscript=True)
         doc["artefacts"][-1]["uri"] = uri
         assert source.doi(doc) == DOI
     doc = example()
     doc["study"]["published_as"] = {"id_type": "doi", "id": DOI}
     assert source.doi(doc) == DOI
     assert source.doi(example()) is None
-    doc = from_paper()
+    doc = from_paper(manuscript=True)
     doc["artefacts"][-1]["uri"] = "files/draft.pdf"                   # a draft: no DOI, nothing to check
     assert source.doi(doc) is None
 

@@ -339,8 +339,11 @@ def create_app(settings=None, pool=None, run_expiry=True, orcid=None, publisher=
             path, _ = await _save_body(request, uploads)
         except UploadTooLarge:
             return _error(413, f"larger than {submissions.MAX_UPLOAD_BYTES} bytes")
+        def run():
+            with pool.connection() as conn:
+                return submissions.check(path, conn=conn)
         try:
-            result = await run_in_threadpool(submissions.check, path)
+            result = await run_in_threadpool(run)
         finally:
             path.unlink(missing_ok=True)
         return result.as_json()
@@ -926,6 +929,18 @@ def create_app(settings=None, pool=None, run_expiry=True, orcid=None, publisher=
                 return search.search_claims(conn, settings.base_url, q, limit, offset, type=type, role=role,
                                             novelty=novelty, planning=planning, support=support,
                                             assumption=assumption, licence=licence, guarantor=guarantor)
+        except search.SearchError as exc:
+            return _error(400, str(exc))
+
+    @app.get("/api/search/definitions", tags=["search"])
+    def search_definitions(q: str = "", limit: int = 10, offset: int = 0):
+        """Definitions of current versions matching the words in q, best match first (full-text search, design
+        §7.2): each by its versioned global ID (`id`, entrylib:2026.000013@v6#D5, the target to cite it by in
+        cited_definitions), with its term, symbol, short label and definition as published, and its entry (entry,
+        entry_title, version, status)."""
+        try:
+            with pool.connection() as conn:
+                return search.search_definitions(conn, settings.base_url, q, limit, offset)
         except search.SearchError as exc:
             return _error(400, str(exc))
 

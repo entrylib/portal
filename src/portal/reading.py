@@ -22,6 +22,14 @@ submissions by URL an hour. Over a limit the answer is 429 with Retry-After: wai
   `#C4`: `entrylib:2026.000001@v2#C4`.
 - Cite a claim by its versioned identifier, so that it still points to the same text after a revision. Published
   versions are never withdrawn; a problem is marked by a status notice.
+- A claimset that rests on a claim an entry publishes, or uses a term an entry defines, cites it and does not restate
+  it (Claimset specification §3.15): search first ({base}/api/search/claims, {base}/api/search/definitions, or the
+  MCP tools search_claims and search_definitions), then list each by its versioned identifier in `cited_claims`
+  (named in the claim's `depends_on`) or `cited_definitions` (marked `[[2026.000013@v6#D5:term]]` in its texts),
+  with the words that version publishes: a claim's name and statement, a definition's term, definition, symbol and
+  short label. An identifier without its version is refused. Copy the words exactly, or leave them out: EntryLib
+  copies them at submission, and refuses a submission whose words differ from the version cited, or that cites a
+  version, claim or definition it does not publish.
 
 ## Extensions
 
@@ -67,6 +75,9 @@ submissions by URL an hour. Over a limit the answer is 429 with Retry-After: wai
 - {base}/api/search/claims?q=<words>: claims of current versions, best match first. Filters, each optional:
   `type`, `role`, `novelty`, `planning`, `support` (support kind), `assumption` (true or false), `licence`,
   `guarantor` (an ORCID iD); `limit` (at most 50) and `offset` for paging.
+- {base}/api/search/definitions?q=<words>: definitions of current versions, best match first, each by its versioned
+  identifier (`id`, `entrylib:2026.000013@v6#D5`, the target to cite it by), with its term, symbol, short label and
+  definition as published and its entry; `limit` and `offset`.
 - {base}/api/search/entries?q=<words>: entries, best match first, as entry cards; `licence`, `guarantor`, `limit`,
   `offset`. With `guarantor` and no `q`: that guarantor's entries, most recently updated first.
 - Search matches words (reduced to their stems: "forecasts" finds "forecasting"), not meaning: try the words an entry
@@ -74,7 +85,8 @@ submissions by URL an hour. Over a limit the answer is 429 with Retry-After: wai
 
 ## MCP
 
-- {base}/mcp: an MCP server (Streamable HTTP, no sign-in) with the tools search_claims, search_entries, get_entry,
+- {base}/mcp: an MCP server (Streamable HTTP, no sign-in) with the tools search_claims, search_definitions,
+  search_entries, get_entry,
   get_claim, guide, upload_url, validate, score, submit and submission_status. It does what this file describes.
   search_papers and get_paper, the old names of search_entries and get_entry, still work until 11 December 2026.
 

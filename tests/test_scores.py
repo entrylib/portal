@@ -6,7 +6,7 @@ import re
 import shutil
 
 import pytest
-from publishing import BASE, example, write
+from publishing import BASE, example, with_platform, write
 
 from portal import score_html, scores, site
 from portal.publish import publish
@@ -73,7 +73,7 @@ def test_the_rubric_reads_the_validators_warnings(monkeypatch):
     seen = {}
     real = scores._warnings
     monkeypatch.setattr(scores, "_warnings", lambda doc: seen.setdefault("w", real(doc)))
-    doc = example()
+    doc = with_platform(example())                      # as published: its claims' roles
     doc["entry"]["id"] = "entrylib:2026.000001"
     result = scores.compute(None, doc)
     assert isinstance(seen["w"], list) and result["claimset"]["lowest_score"] is not None

@@ -23,7 +23,7 @@ import zipfile
 from pathlib import Path
 
 from claimset.render import interval, number, statistic, statistic_note, uncertainty, value
-from claimset.validate import study_of
+from claimset.validate import study_of, with_derived_values
 
 from . import crossref, ids, mathml, shape, site, source
 from . import page as pageview
@@ -2146,7 +2146,9 @@ def build(doc, base_url, references=None, figure_file=None):
     from claimset.render import DIGITS
     token = DIGITS.set(site.number)
     try:
-        paper = _Paper(doc, base_url, references, figure_file)
+        # read with the values a file of claimset v0.48 or later writes once, where earlier files wrote them (the
+        # units of results and tables, the corrections, the tests' verdicts), as the pages read it
+        paper = _Paper(with_derived_values(doc), base_url, references, figure_file)
         tex, bib, trace, gaps = paper.tex()
         supplement, supplement_trace = paper.supplement()
     finally:

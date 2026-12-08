@@ -1,7 +1,7 @@
 """The Read page (design §7.7): the tree of fields, claims and claimsets of a part, filters."""
 
 import pytest
-from publishing import example, write
+from publishing import example, with_platform, write
 
 from portal import read
 from portal.publish import publish
@@ -25,7 +25,7 @@ def test_the_tree_and_the_claims(env, app_client=None):
                  "Physical Sciences", "Mathematics", "Statistics and Probability"):
         assert name in html, name
     assert "Life Sciences" not in html                                   # empty parts are not shown
-    principal = [c for c in example()["claims"] if c.get("role") == "principal"]
+    principal = [c for c in with_platform(example())["claims"] if c.get("role") == "principal"]
     assert f"{2 * len(principal)} principal claims" in html
     only = read.page(docs, read.Query.parse({"area": "18"}))
     assert "Forecasting study" in only and "Probability study" not in only
@@ -47,7 +47,7 @@ def test_filters(env):
     ctx, tmp = env
     publish(write(tmp, doc_in("1803", "Forecasting study"), "a.claimset.json"), **ctx)
     docs = [r[0] for r in ctx["conn"].execute("SELECT file FROM versions").fetchall()]
-    types = {c.get("type") for c in example()["claims"] if c.get("role") == "principal"}
+    types = {c.get("type") for c in with_platform(example())["claims"] if c.get("role") == "principal"}
     t = sorted(types)[0]
     rows = read.claims(docs, read.Query.parse({"type": t}))
     assert rows and all(c.get("type") == t for _, c, _, _ in rows)
@@ -88,8 +88,8 @@ def test_the_index_gives_the_page_the_files_give(env, monkeypatch):
         assert read.page_from_db(conn, q, "https://e.test", set(), out) == read.page(docs, q, "https://e.test",
                                                                                      set(), out), params
         checked += 1
-    for flt in ({"type": example()["claims"][0].get("type")}, {"planning": "exploratory"},
-                {"novelty": example()["claims"][0].get("novelty") or ""}):
+    for flt in ({"type": with_platform(example())["claims"][0].get("type")}, {"planning": "exploratory"},
+                {"novelty": with_platform(example())["claims"][0].get("novelty") or ""}):
         q = read.Query.parse({"view": "claims", "all": "1", **flt})
         assert read.page_from_db(conn, q, "", set(), out) == read.page(docs, q, "", set(), out), flt
     assert checked > 100

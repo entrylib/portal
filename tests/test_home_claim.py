@@ -3,7 +3,7 @@
 import copy
 import re
 
-from publishing import example, write
+from publishing import example, with_platform, write
 
 from portal import site
 from portal.publish import publish
@@ -12,7 +12,7 @@ KEY = "2026.000001"
 
 
 def published(doc=None, n=1):
-    d = copy.deepcopy(doc or example())
+    d = copy.deepcopy(doc or with_platform(example()))
     d["entry"] = {**d.get("entry", {}), "id": f"entrylib:2026.{n:06d}", "version": 1}
     return d
 

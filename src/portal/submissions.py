@@ -23,7 +23,7 @@ from pathlib import Path
 from claimset.pages import FORMAT
 from claimset.validate import entry_of, is_relative_uri, standalone_problems, study_of, validate_path
 
-from . import limits, source
+from . import cited, limits, source
 from .indexer import title_key
 from .publish import load_submission, proposed_subfield
 from .screening import SCREENING_VERSION, screen
@@ -101,10 +101,11 @@ ROUTES = ("EntryLib takes the package as the request body (POST /api/submissions
           "it on the consent page")
 
 
-def check(path, alone=True):
+def check(path, alone=True, conn=None):
     """The synchronous checks of a submission at `path` (a package zip or folder, or a claimset file). `alone=False`
     leaves out rule 70 for a claimset file sent without its package, whose package comes with the guarantor's consent
-    (design §4.4)."""
+    (design §4.4). With `conn`, the claims and definitions of entries it cites are checked against what EntryLib
+    publishes (cited.problems; design §4.2)."""
     try:
         rep = validate_path(str(path))
     except (OSError, ValueError, zipfile.BadZipFile) as exc:
@@ -125,6 +126,8 @@ def check(path, alone=True):
             doc, _ = load_submission(path, tmp)
         errors += screen(doc)
         errors += subfield_problems(doc)
+        if conn is not None:
+            errors += cited.problems(conn, doc)
     return Check(errors, warnings, dict(rep.computed or {}), doc)
 
 
@@ -251,7 +254,7 @@ def receive(conn, upload, *, submissions_dir, base_url, client_ip=None, now=None
             raise SubmissionError(f"this address already has {n} submissions waiting for consent; wait until they "
                                   f"are confirmed or expire", status=429)
     alone = Path(upload).is_file() and not zipfile.is_zipfile(upload)
-    result = check(upload, alone=not (package_with_consent and alone))
+    result = check(upload, alone=not (package_with_consent and alone), conn=conn)
     if not result.ok:
         raise SubmissionError(f"the submission is not valid: {len(result.errors)} error(s)", errors=result.errors,
                               warnings=result.warnings)

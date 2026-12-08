@@ -38,7 +38,7 @@ from claimset.pages import FORMAT
 from claimset.render import render
 from claimset.validate import entry_of, study_of, with_verifiability
 
-from . import latex, limits, previews
+from . import cited, latex, limits, previews
 from .publish import load_submission
 from .submissions import CANCELLED, _sha256, check, duplicate, packaged_files, token_hash
 
@@ -115,14 +115,17 @@ def _context_by_hash(conn, hash_, submissions_dir):
         ctx["file"] = str(Path(submissions_dir) / file_name)       # the stored file: its package holds the figures
         # made once per file (previews.py): the platform's verifiability takes a full validation
         ctx.update(previews.kept(submissions_dir, sha, "page",
-                                 lambda: _page_parts(Path(submissions_dir) / file_name)))
+                                 lambda: _page_parts(Path(submissions_dir) / file_name, conn)))
     return ctx
 
 
-def _page_parts(path):
-    """What the consent page and Your submissions show of a pending submission's file."""
+def _page_parts(path, conn=None):
+    """What the consent page and Your submissions show of a pending submission's file: as it will be published, the
+    words of the claims and definitions it cites from other entries copied (cited.filled) when `conn` is given."""
     with tempfile.TemporaryDirectory() as tmp:
         doc, _ = load_submission(path, tmp)
+    if conn is not None:
+        doc = cited.filled(conn, doc)
     study, entry = study_of(doc), entry_of(doc)
     claims = {c.get("id"): c for c in doc.get("claims") or [] if isinstance(c, dict)}
     return dict(title=study.get("title", ""), licence=study.get("licence", ""),
@@ -373,7 +376,7 @@ def attach(conn, upload, submissions_dir, *, token=None, ticket=None, now=None):
         if not zipfile.is_zipfile(upload):
             return Outcome("not_package", "attach the package: the zip that `claimset package` builds, holding the "
                                           "claimset and the files its artefacts name", sid)
-        result = check(upload)
+        result = check(upload, conn=conn)
         if not result.ok:
             return Outcome("invalid", f"the package is not valid: {len(result.errors)} error(s)", sid,
                            result.errors)

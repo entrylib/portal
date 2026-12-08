@@ -18,7 +18,7 @@ def record(tmp_path):
     lab = Lab.create(tmp_path / "lab", "Test study")
     me = lab.append("actor", {"kind": "human", "name": "A. Researcher", "orcid": "0000-0000-0000-0000"},
                     by="AC1")["id"]
-    q = lab.append("question", {"text": "Does X help?"}, by=me)["id"]
+    q = lab.append("question", {"text": "Does X help?", "stage": "exploration"}, by=me)["id"]
     lab.append("hypothesis", {"statement": "X helps.", "question": q, "origin": "a_priori"}, by=me)
     return lab.log_path.read_text(encoding="utf-8")
 

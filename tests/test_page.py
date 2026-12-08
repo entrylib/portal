@@ -561,12 +561,15 @@ class TestCorrections(unittest.TestCase):
                     "found_by": d["contributors"][0]["id"]},
                    {"kind": "misprint", "field": f"{did}.definition", "where": "Equation (4)",
                     "printed": "a <b>sum</b>", "recorded": "a squared sum", "reason": "the sum is of squares"}]
+        # one list of corrections from claimset v0.48 (§3.1, study.corrections), against the published paper or the
+        # converted source; a conversion corrects only misprints
         if where == "published":
-            d["study"]["published_as"] = {"id_type": "doi", "id": "10.1002/nav.22074", "corrections": entries}
+            d["study"]["published_as"] = {"id_type": "doi", "id": "10.1002/nav.22074"}
+            d["study"]["corrections"] = entries
         else:
-            d["study"]["origin"] = "converted"
-            d["study"]["converted_from"] = {"source_id": "10.1/x", "corrections": [
-                {k: v for k, v in e.items() if k not in ("kind", "found_by")} for e in entries]}
+            d["study"]["converted_from"] = {"source_id": "10.1/x"}
+            d["study"]["corrections"] = [{**{k: v for k, v in e.items() if k != "found_by"}, "kind": "misprint"}
+                                         for e in entries]
         return d, cid, did
 
     def test_published_paper_corrections_are_shown(self):
@@ -589,7 +592,7 @@ class TestCorrections(unittest.TestCase):
         """The header names each place, and a corrected object's "Why" links to its correction, which page.js opens in
         a pop-up; the paper view and a claim's page hold the corrections for it, not as a section."""
         d, cid, did = self.doc()
-        d["study"]["published_as"]["corrections"].append(dict(d["study"]["published_as"]["corrections"][1]))
+        d["study"]["corrections"].append(dict(d["study"]["corrections"][1]))
         parts = H.render_parts(d)
         self.assertIn(f'in 3 places: <a href="#corr-1">{cid}</a>, <a href="#corr-2">{did} (1)</a>, '
                       f'<a href="#corr-3">{did} (2)</a>.', parts["header"])
@@ -606,7 +609,7 @@ class TestCorrections(unittest.TestCase):
         held = '<div class="cs-popup-only" hidden><section class="cs-section" id="corrections">'
         self.assertIn('<a href="#corr-1">Why</a>', page.split(held, 1)[0])                # under the claim, in view
         principal = d["study"]["contributions"][0]                         # a claim the paper view draws itself
-        d["study"]["published_as"]["corrections"][0]["field"] = f"{principal}.statement"
+        d["study"]["corrections"][0]["field"] = f"{principal}.statement"
         page = site.writeup_page(d, base_url="https://entrylib.test", listing=[{"version": 1}])
         claim = page.split(f'<article class="pv-claim" id="{principal}"', 1)[1].split("</article>", 1)[0]
         self.assertIn("Corrected from the published paper", claim)
