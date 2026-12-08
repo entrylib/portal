@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "portal"
-version = "0.28.1"
+version = "0.28.3"
 description = "EntryLib: the registry where claimsets, studies written for LLM readers, become accountable entries."
 readme = "README.md"
 license = {text = "Apache-2.0"}
@@ -18,6 +18,9 @@ dependencies = [
   # server claimset is updated on its own, without rebuilding the portal (design §10).
   "claimset>=0.47.0",
   "fastapi>=0.115",
+  # Not used by the portal; FastAPI 0.165 calls opentelemetry._logs.get_logger with positional arguments, which
+  # opentelemetry-api 1.46.0 made keyword-only, so every request fails. Remove once FastAPI supports 1.46.
+  "opentelemetry-api<1.46",
   "uvicorn[standard]>=0.30",
   "psycopg[binary,pool]>=3.3.8",
   # GitHub App authentication (a JWT signed with the App's RSA key) for publishing through registry pull requests.

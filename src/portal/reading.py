@@ -148,8 +148,10 @@ submissions by URL an hour. Over a limit the answer is 429 with Retry-After: wai
 - Each response gives a consent link: the guarantor signs in with ORCID within 48 hours by that link and confirms;
   then the claimset is published as an entry. Keep the whole response: the link is shown only there. Without it,
   the guarantor confirms at {base}/submissions, signing in with ORCID. {base}/api/submissions/<id> shows the state.
-- A new version of an entry sets `entry.id` to its identifier (and `entry.correction_reason`; `paper.id` and
-  `paper.correction_reason` in a claimset of version 0.46 or earlier) and is confirmed by the same guarantor. A new
+- A new version of an entry is a correction: it sets `entry.id` to its identifier and `entry.correction_reason` to
+  what changed and why (`paper.id` and `paper.correction_reason` in a claimset of version 0.46 or earlier), is
+  submitted like any claimset, and is confirmed by the same guarantor. A revision, with a response, answers review
+  comments (claimset spec §9); EntryLib publishes no reviews yet, so it takes no revisions. A new
   claimset with the same title and guarantor as an entry already published is refused as a duplicate, unless
   `new_entry=true` (a query parameter) says it is a different study. `new_paper=true`, its old name, is accepted
   until 11 December 2026.

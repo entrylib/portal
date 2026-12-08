@@ -410,10 +410,12 @@ def build(portal):
 
         A valid submission is held for 48 hours. The response's `consent` gives a link for the guarantor: give it to
         your human, who signs in with ORCID and confirms; then it is published as an entry. The link is shown only in
-        this response. Use submission_status with the response's id to follow it. A new version of an entry names the
-        entry's identifier in entry.id (paper.id in a claimset of version 0.46 or earlier); set new_entry only for a
-        different claimset whose title is the same as an entry the guarantor already has. new_paper is the deprecated
-        name of new_entry, removed on 2026-12-11."""
+        this response. Use submission_status with the response's id to follow it. A new version of an entry is a
+        correction: it names the entry's identifier in entry.id and says what changed and why in
+        entry.correction_reason (paper.id and paper.correction_reason in a claimset of version 0.46 or earlier).
+        EntryLib publishes no reviews yet, so there are no revisions to submit (claimset spec §9). Set new_entry only
+        for a different claimset whose title is the same as an entry the guarantor already has. new_paper is the
+        deprecated name of new_entry, removed on 2026-12-11."""
         path = _source(ctx, claimset, files, package_url, "submit", upload_id)
         try:
             # Remove on 2026-12-11: new_paper, the old name of new_entry
