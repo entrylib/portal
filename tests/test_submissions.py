@@ -271,7 +271,10 @@ def test_expiry_deletes_content_and_later_the_record(client, settings, database_
         assert submissions.status(conn, sid, "https://entrylib.test") is None
 
 
-def test_converted_claimsets_are_not_taken(client):
+def converted(guarantor=False):
+    """The example as a converted claimset, in the form of the installed claimset's version: up to v0.47 with
+    `origin` and `converted_from.converter`; from v0.48 without them, which the platform derives (claimset spec
+    §3.1). `guarantor`: a source author is its guarantor, which a converted claimset may have."""
     from publishing import example as ex
     doc = ex()
     doc["study"].pop("autonomy")
@@ -285,12 +288,26 @@ def test_converted_claimsets_are_not_taken(client):
          "models": [{"model": "M1", "role": "sole"}]},
         {"id": "P3", "type": "organisation", "name": "Example Ltd", "registration": "00000000",
          "positions": ["conversion_guarantor"]}]
+    if guarantor:
+        doc["contributors"].append({"id": "P4", "type": "human", "name": "B. Scholar", "orcid": "0000-0000-0000-0001",
+                                    "positions": ["guarantor"]})
     for c in doc["claims"]:
         c["provenance"] = "extracted"
         c["source_spans"] = ["sec1:p1"]
         c.pop("assessments", None)
-    r = client.post("/api/submissions", content=body(doc), headers=JSON)
-    assert r.status_code == 422 and "conversion service" in r.json()["error"], r.text
+    if tuple(int(x) for x in doc["schema_version"].split(".")) >= (0, 48):
+        doc["study"].pop("origin")
+        doc["study"]["converted_from"].pop("converter")
+    return doc
+
+
+def test_converted_claimsets_are_not_taken(client):
+    """Design §4.1: the API takes native claimsets only. A converted claimset of v0.48 or later does not say `origin`
+    (the platform derives it from converted_from), and is refused all the same, with a source author as guarantor
+    too."""
+    for doc in (converted(), converted(guarantor=True)):
+        r = client.post("/api/submissions", content=body(doc), headers=JSON)
+        assert r.status_code == 422 and "conversion service" in r.json()["error"], r.text
 
 
 def with_packaged_file(tmp_path):
