@@ -201,8 +201,9 @@ def _split_urls(text):
 def parts(text):
     """A specification's text in parts for an assistant that cannot read it whole: [(id, title, text)]. The title
     with its status and errata ("intro"), then each numbered section and appendix; a section larger than PART_LIMIT is
-    cut at its subsections, consecutive ones put together while they fit. The history of changes is left out: it is
-    in the whole file, and writing a claimset does not need it."""
+    cut at its subsections, consecutive ones put together while they fit, and a subsection larger than PART_LIMIT at
+    its own (`####`) subsections, in the same way. The history of changes is left out: it is in the whole file, and
+    writing a claimset does not need it."""
     lines = text.split("\n")
     tops = [i for i, line in enumerate(lines) if line.startswith("## ")] + [len(lines)]
     out = [("intro", "Title, status and errata", "\n".join(lines[:tops[0]]))]
@@ -217,8 +218,12 @@ def parts(text):
         if len(block.encode()) <= PART_LIMIT:
             out.append((_part_id(heading), heading, block))
             continue
-        subs = [i for i in range(a + 1, b) if lines[i].startswith("### ")]
-        pieces = [(a, subs[0] if subs else b)] + list(zip(subs, subs[1:] + [b], strict=True))
+        pieces = []
+        for s, e in _cut(lines, a, b, "### "):
+            if len("\n".join(lines[s:e]).encode()) > PART_LIMIT:      # a subsection too large itself (claimset §3.3)
+                pieces += _cut(lines, s, e, "#### ")
+            else:
+                pieces.append((s, e))
         group = []
         for s, e in pieces:
             piece = "\n".join(lines[s:e])
@@ -230,8 +235,15 @@ def parts(text):
     return out
 
 
+def _cut(lines, a, b, mark):
+    """The lines a to b cut before each heading that starts with `mark`: [(start, end)], the first piece the text
+    before the first such heading."""
+    subs = [i for i in range(a + 1, b) if lines[i].startswith(mark)]
+    return [(a, subs[0] if subs else b)] + list(zip(subs, subs[1:] + [b], strict=True))
+
+
 def _part_id(heading):
-    m = re.match(r"(\d+(?:\.\d+)?)\.? |Appendix ([A-Z])\b", heading)
+    m = re.match(r"(\d+(?:\.\d+)*)\.? |Appendix ([A-Z])\b", heading)
     return (m[1] or m[2]) if m else re.sub(r"[^a-z0-9]+", "-", heading.lower()).strip("-")
 
 

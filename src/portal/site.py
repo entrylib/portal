@@ -24,6 +24,7 @@ from pathlib import Path
 
 from claimset.claim import claim_bundle
 from claimset.subfields import SUBFIELDS
+from entrylib_pages import derived
 from entrylib_pages.entry_page import (  # noqa: F401 - an entry's pages, shared with `claimset preview`
     ICON,
     INTERESTS_NOTE,
@@ -792,13 +793,17 @@ def for_ai(doc, base_url, current=True, cid=None):
     return chrome.for_ai(url)
 
 
-def claimset_page(doc, *, base_url, listing, lab=None, file_url=None, current=None, ref_text=None, scores=None):
+def claimset_page(doc, *, base_url, listing, lab=None, file_url=None, current=None, ref_text=None, scores=None,
+                  cited=None):
     """The record of one version of an entry. `listing`: its versions (versions.json entries); `lab`: {copy,
     summary} when the registry holds its lab record; `current`: the claimset's current version number; `scores`: its
-    scores (scores.compute), or None to show "–"."""
+    scores (scores.compute), or None to show "–"; `cited`: what the site knows of the entries it cites claims and
+    definitions from (cited.info), which the pages mark (design §7.4, *Cited claims and definitions*)."""
     p = shape.fields(doc)
     key, n = ids.url_key(p["id"]), p.get("version")
-    parts = render(doc, file_url, ref_text, scores, claim_pages(doc) if not current or current == n else ())
+    shown = derived(doc)                                # read once for the page's parts (entrylib_pages.derived)
+    parts = render(shown, file_url, ref_text, scores, claim_pages(doc) if not current or current == n else (),
+                   cited=cited)
     origin = parts["origin"]
     tag, note = status_top(p, published_at(listing, n))
     top = [tag] if tag else []
@@ -810,7 +815,7 @@ def claimset_page(doc, *, base_url, listing, lab=None, file_url=None, current=No
         newer = (f'<p class="notice notice-warn">This is version {esc(n)}. '
                  f'<a href="/p/{key}">The current version is {esc(current)}</a>.</p>')
     body, sections = page_sections(parts, doc)
-    unclaimed, n_unclaimed = not_claimed(doc)
+    unclaimed, n_unclaimed = not_claimed(shown)
     nav = contents(sections, ('<li><a href="#score">Score</a></li>' if scores else "")
                    + (f'<li><a href="#not-claimed">Not claimed</a> <span class="count">{n_unclaimed}</span></li>'
                       if n_unclaimed else "")
@@ -859,27 +864,29 @@ def own_document(doc):
     return None
 
 
-def writeup_page(doc, *, base_url, listing, lab=None, file_url=None, ref_text=None, scores=None):
+def writeup_page(doc, *, base_url, listing, lab=None, file_url=None, ref_text=None, scores=None, cited=None):
     """The write-up of an entry's current version, the page at /p/<key> (design §7.4, *Write-up*): the header
     and panel of the record page, its Summary, then the claims in reading order, each after the terms it is the
     first to use and with what supports it (`writeup.render`; the authors' highlights are marked there, not listed),
     then the record page's Assumptions, Limitations, Open questions, References, Score, Not claimed and Versions.
     What a program is given at this address (the published file, the reading view, the BibTeX entry: design §7.1)
     does not depend on which view people see. A link to something only the record holds (evidence, an artefact)
-    leads to the record."""
+    leads to the record. `cited`: as for claimset_page."""
     p = shape.fields(doc)
     key, n = ids.url_key(p["id"]), p.get("version")
     record = f"/p/{key}/record"
-    parts = render(doc, file_url, ref_text, scores, claim_pages(doc))
+    shown = derived(doc)                                # read once for the page's three parts (entrylib_pages.derived)
+    parts = render(shown, file_url, ref_text, scores, claim_pages(doc), cited=cited)
     pages = claim_pages(doc)
-    unclaimed, n_unclaimed = not_claimed(doc)
+    unclaimed, n_unclaimed = not_claimed(shown)
     more = (('<li><a href="#score">Score</a></li>' if scores else "")
             + (f'<li><a href="#not-claimed">Not claimed</a> <span class="count">{n_unclaimed}</span></li>'
                if n_unclaimed else "")
             + f'<li><a href="#versions">Versions</a> <span class="count">{len(listing)}</span></li>')
-    opening, nav, body, view = _writeup_body(doc, parts, record, more, file_url=file_url, ref_text=ref_text,
+    opening, nav, body, view = _writeup_body(shown, parts, record, more, file_url=file_url, ref_text=ref_text,
                                            scores=scores,
-                                           claim_url=lambda cid: f"/p/{key}/{cid}" if cid in pages else None)
+                                           claim_url=lambda cid: f"/p/{key}/{cid}" if cid in pages else None,
+                                           cited=cited)
     issues = f"/p/{key}@v{n}.issues.txt"
     tag, note = status_top(p, published_at(listing, n))
     top = [tag] if tag else []
@@ -922,7 +929,7 @@ def writeup_page(doc, *, base_url, listing, lab=None, file_url=None, ref_text=No
 CLAIM_ID = re.compile(r"C[0-9]+")
 #: The order of a claim page's sections: the claim first, then what it rests on.
 CLAIM_SECTIONS = ("principal", "supporting", "evidence", "limitations", "assumptions", "definitions", "context",
-                  "references", "artefacts")
+                  "cited-claims", "cited-definitions", "references", "artefacts")
 
 
 def claim_pages(doc):
@@ -965,13 +972,15 @@ def _claim_sections(parts, under_claim=""):
 
 
 def claim_page(doc, cid, *, base_url, scores=None, file_url=None, ref_text=None, published=None, trail=None,
-               view="write-up"):
+               view="write-up", cited=None):
     """The page of one principal claim of the current version. `view` "write-up", at /p/<key>/<cid>: the claim as the
     write-up shows it, the same block (writeup.claim_block), with the claims of the entry that use it; "record", at
     /p/<key>/<cid>/record: the claim and what it rests on (the claim bundle, rendered by the claimset package). Both
     have the claimset's title and the claim's ID as their title and heading, the claim's Support, how to cite it and
     the switch between the two (design §7.4, *A leaner entry page*). The statement itself is the page's
-    description; the write-up is the canonical address."""
+    description; the write-up is the canonical address. Both show the claims and definitions of other entries the
+    claim uses, each opening in the pop-up, the record listing them (*Cited claims and definitions*); `cited`: what
+    the site knows of their entries (cited.info)."""
     p = shape.fields(doc)
     key, n = ids.url_key(p["id"]), p.get("version")
     claim = next(c for c in _claims(doc) if c.get("id") == cid)
@@ -984,17 +993,17 @@ def claim_page(doc, cid, *, base_url, scores=None, file_url=None, ref_text=None,
     if view == "write-up":
         block, extra, users = writeupview.claim_block(
             doc, cid, f"/p/{key}/record", file_url=file_url, ref_text=ref_text, number=number, scores=scores,
-            claim_url=lambda c: f"/p/{key}/{c}" if c in pages and c != cid else None)
+            claim_url=lambda c: f"/p/{key}/{c}" if c in pages and c != cid else None, cited=cited)
         links = [f'<a href="/p/{key}#{esc(u)}">{esc(u)}</a>' for u in users]
         used = ('<p class="claim-users small">' + (f'Used by {", ".join(links)} · ' if links else "")
                 + f'<a href="/p/{key}#{esc(cid)}">This claim in the entry</a></p>')
         body = f'<section class="cs-section pv-section claim-writeup" id="claim">{block}{used}</section>'
         # the assumptions it rests on, as the entry's page has them, so that each opens in a pop-up here too
-        record_parts = render(bundle, file_url, ref_text, scores, pages, claim=cid)
+        record_parts = render(bundle, file_url, ref_text, scores, pages, claim=cid, cited=cited)
         body += (record_parts.get("blocks") or {}).get("assumptions", "") + _popup_only(record_parts, "corrections")
         nav = ""
     else:
-        parts = render(bundle, file_url, ref_text, scores, pages, claim=cid)
+        parts = render(bundle, file_url, ref_text, scores, pages, claim=cid, cited=cited)
         # the earlier wordings and merged hypotheses that went into the claim, from the entry (design §7.6)
         full = pageview._Claimset(doc)
         earlier = pageview.earlier_block(full.not_claimed, cid, full.text, full.lab_record, full.hypotheses,
@@ -1345,6 +1354,7 @@ def claim_example(docs, scores=None):
     if found is None:
         return ""
     doc, cid = found
+    doc = derived(doc)          # read as the pages read it: a plan, a verdict where files before v0.48 wrote them
     p = shape.fields(doc)
     key = ids.url_key(p["id"])
     c = next(x for x in _claims(doc) if x.get("id") == cid)
@@ -2002,15 +2012,17 @@ def file_url_for(published_dir, base_url, legacy=None):
     return file_url
 
 
-def write_claimset(published_dir, base_url, key, docs, listing, labs, ref_text=None, legacy=None, scores=None):
+def write_claimset(published_dir, base_url, key, docs, listing, labs, ref_text=None, legacy=None, scores=None,
+                   cited=None):
     """The pages and citation files of one claimset: every version, and the current one at /p/<key>. `scores`:
-    {version: its scores}."""
+    {version: its scores}; `cited`: what the site knows of the entries its versions cite claims and definitions from
+    (cited.info)."""
     p = Path(published_dir) / "p"
     file_url = file_url_for(published_dir, base_url, legacy)
     current = max(docs)
     for n, doc in docs.items():
         page = claimset_page(doc, base_url=base_url, listing=listing, lab=labs.get(n), file_url=file_url,
-                             current=current, ref_text=ref_text, scores=(scores or {}).get(n))
+                             current=current, ref_text=ref_text, scores=(scores or {}).get(n), cited=cited)
         _write(p / f"{key}@v{n}.html", page)
         _write(p / f"{key}@v{n}.bib", bibtex(doc, base_url))
         _write(p / f"{key}@v{n}.ris", ris(doc, base_url))
@@ -2018,19 +2030,19 @@ def write_claimset(published_dir, base_url, key, docs, listing, labs, ref_text=N
             # people get the write-up at the entry's address, and the record beside it (design §7.4)
             _write(p / f"{key}.html", writeup_page(doc, base_url=base_url, listing=listing, lab=labs.get(n),
                                                    file_url=file_url, ref_text=ref_text,
-                                                   scores=(scores or {}).get(n)))
+                                                   scores=(scores or {}).get(n), cited=cited))
             _write(p / key / "record.html", page)
             _write(p / f"{key}.bib", bibtex(doc, base_url))
             _write(p / f"{key}.ris", ris(doc, base_url))
             write_claim_pages(p / key, doc, base_url=base_url, scores=(scores or {}).get(n), file_url=file_url,
                               ref_text=ref_text, published=published_at(listing, n),
-                              trails=(labs.get(n) or {}).get("trails"))
+                              trails=(labs.get(n) or {}).get("trails"), cited=cited)
 
 
 def write_claim_pages(directory, doc, *, base_url, scores=None, file_url=None, ref_text=None, published=None,
-                      trails=None):
+                      trails=None, cited=None):
     """The pages of the current version's principal claims, replacing those of the version before (whose principal
-    claims may differ)."""
+    claims may differ). `cited`: as for claim_page."""
     directory = Path(directory)
     cids = claim_pages(doc)
     for old in directory.glob("C*.html") if directory.exists() else []:
@@ -2044,7 +2056,7 @@ def write_claim_pages(directory, doc, *, base_url, scores=None, file_url=None, r
     for cid in cids:
         for view, path in (("write-up", directory / f"{cid}.html"), ("record", directory / cid / "record.html")):
             _write(path, claim_page(doc, cid, base_url=base_url, scores=scores, file_url=file_url, ref_text=ref_text,
-                                    published=published, trail=(trails or {}).get(cid), view=view))
+                                    published=published, trail=(trails or {}).get(cid), view=view, cited=cited))
 
 
 def published_scores(published_dir):

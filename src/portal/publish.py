@@ -17,7 +17,6 @@ registry pull request come in later steps; this is the part they all end in:
 7. the version is indexed: database rows and static files.
 """
 
-import copy
 import datetime as dt
 import json
 import re
@@ -39,7 +38,7 @@ from claimset.validate import (
     with_verifiability,
 )
 
-from . import ids, indexnow, shape
+from . import cited, ids, indexnow, shape
 from .indexer import index_version
 from .registry import dump
 from .screening import SCREENING_VERSION
@@ -114,6 +113,12 @@ def prepare(source, *, conn, registry, store, classifier, today=None, concept=No
             raise PublishError("references to unpublished claimsets of the author's repository (id_type "
                                "claimset_local) cannot be published yet; publish the cited claimset first and cite "
                                "its entry by its identifier")
+        # 1b. the claims and definitions of entries it cites: published, and with their words (claimset §3.15),
+        # checked again here, since a cited entry may have been removed since the submission was received
+        refused = cited.problems(conn, doc)
+        if refused:
+            raise PublishError("the claims or definitions it cites from other entries are not what EntryLib "
+                               f"publishes: {len(refused)} error(s)", refused)
         named = entry_of(doc).get("id")
 
         # 2. identifier and version
@@ -137,8 +142,8 @@ def prepare(source, *, conn, registry, store, classifier, today=None, concept=No
             concept = concept or ids.allocate(conn, today.year)
             folder = ids.folder(concept)
 
-        # 3. packaged files
-        published = copy.deepcopy(doc)
+        # 3. packaged files; the words of the cited claims and definitions the submission left out (§4.2)
+        published = cited.filled(conn, doc)
         lab_copy = None
         for a in published.get("artefacts") or []:
             if isinstance(a, dict) and is_relative_uri(a.get("uri")):

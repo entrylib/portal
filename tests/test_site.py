@@ -3,7 +3,7 @@
 import json
 import re
 
-from publishing import BASE, example, write
+from publishing import BASE, example, with_platform, write
 
 from portal import indexer, site
 from portal.publish import publish
@@ -475,7 +475,7 @@ def _not_claimed(doc, lab=True):
 def test_not_claimed_after_the_score():
     """Design §7.6, *Not claimed*: only the verdicts that went into no claim are listed after Score, one item each, by
     what they decided, with the verdict and reason and a link to the lab record whose tooltip alone names the IDs."""
-    doc = example()
+    doc = with_platform(example())                      # as published: its claims' roles
     _not_claimed(doc)
     page = _page(doc)
     section = page[page.index('id="not-claimed"'):page.index('id="versions"')]
@@ -497,7 +497,7 @@ def test_not_claimed_after_the_score():
 def test_verdicts_that_went_into_a_claim_stand_under_it_folded():
     """Design §7.6, *Not claimed*: an entry with `into` is shown under that claim, in a fold, on the record, the paper
     view and the claim's own page; its text is its statement, or a phrase without the lab ID, never the ID."""
-    doc = example()
+    doc = with_platform(example())                      # as published: its claims' roles
     cid = _not_claimed(doc)
     doc["entry"].update({"id": "entrylib:2026.000001", "version": 1, "date": "2026-11-10", "status": "active"})
     listing = [{"version": 1, "date": "2026-11-10"}]
@@ -526,7 +526,7 @@ def test_an_entry_without_a_statement_shows_its_why_without_lab_ids():
     """Design §7.6, *Not claimed*: without `statement` an entry reads its `why`, its lab IDs taken out on display: a
     hypothesis of this paper as a link to its claim, another as "another hypothesis", every other ID dropped and put
     in the lab record link's tooltip; a long why is cut, the whole cleaned text its tooltip."""
-    doc = example()
+    doc = with_platform(example())                      # as published: its claims' roles
     cid = _not_claimed(doc)
     claim = next(c for c in doc["claims"] if c["id"] == cid)
     claim["hypothesis"] = {"lab_event": "AC2.H4.R2", "outcome": "supported"}
