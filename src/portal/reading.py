@@ -130,8 +130,8 @@ submissions by URL an hour. Over a limit the answer is 429 with Retry-After: wai
   {base}/spec/), and the skills (above, *Write a claimset*; `pip install claimset` then `claimset init` give
   them too). Check it first:
   {base}/api/validate (POST a claimset JSON file or a submission package as the request body) checks it as a
-  submission is checked; nothing is kept. EntryLib takes submissions, and corrections, written in the current version
-  of the specification only: upgrade claimset (`pip install -U claimset`) and run `claimset migrate <file>` on one
+  submission is checked; nothing is kept. EntryLib takes submissions, and corrections, written in version 0.49 or later
+  of the specification: upgrade claimset (`pip install -U claimset`) and run `claimset migrate <file>` on one
   written in an older version.
 - Before submitting, make the claimset lean: a reader takes in every sentence, and its writer is the worst judge of
   what it added. `claimset lean <file>` (add `--since <published file>` for a new version) lists candidates: near

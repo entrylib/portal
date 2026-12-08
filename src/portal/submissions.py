@@ -21,9 +21,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from claimset.pages import FORMAT
-from claimset.validate import SCHEMA_VERSION, entry_of, is_relative_uri, standalone_problems, study_of, validate_path
+from claimset.validate import SCHEMA_VERSION_RE, entry_of, is_relative_uri, standalone_problems, study_of, validate_path
 
-from . import cited, limits, source
+from . import MIN_SUBMISSION_VERSION, cited, limits, source
 from .indexer import title_key
 from .publish import load_submission, proposed_subfield
 from .screening import SCREENING_VERSION, screen
@@ -103,21 +103,27 @@ ROUTES = ("EntryLib takes the package as the request body (POST /api/submissions
 
 def version_problem(path):
     """Why a submission must be refused for the version of the Claimset specification it is written in, or None:
-    EntryLib takes new submissions, first versions and corrections alike, in the current version only, the newest the
-    installed claimset package knows (design §4.2; decided 8 December 2026). Published entries stay valid in theirs."""
+    EntryLib takes submissions, first versions and corrections alike, in version MIN_SUBMISSION_VERSION or later
+    (design §4.2; decided 8 December 2026). Published entries stay valid in theirs."""
     try:
         with tempfile.TemporaryDirectory() as tmp:
             doc, _ = load_submission(path, tmp)
     except (OSError, ValueError, IndexError, zipfile.BadZipFile):
         return None                                     # unreadable: the validator says so
     version = doc.get("schema_version") if isinstance(doc, dict) else None
-    if not isinstance(version, str) or version == SCHEMA_VERSION:
-        return None                                     # none, or not a string: the validator says so
+    if not isinstance(version, str) or not SCHEMA_VERSION_RE.match(version):
+        return None                                     # none, or not a version: the validator says so
+    if _parts(version) >= _parts(MIN_SUBMISSION_VERSION):
+        return None
     return {"rule": "version", "where": "schema_version",
             "message": f"this claimset is written in version {version} of the Claimset specification; EntryLib takes "
-                       f"new submissions and corrections in the current version, {SCHEMA_VERSION}, only (published "
-                       f"entries stay valid in theirs). Upgrade claimset (pip install -U claimset), run `claimset "
-                       f"migrate <file>`, do what it lists, then validate and submit again"}
+                       f"submissions and corrections in version {MIN_SUBMISSION_VERSION} or later (published entries "
+                       f"stay valid in theirs). Upgrade claimset (pip install -U claimset), run `claimset migrate "
+                       f"<file>`, do what it lists, then validate and submit again"}
+
+
+def _parts(version):
+    return tuple(int(x) for x in version.split("."))
 
 
 def check(path, alone=True, conn=None, current=True):

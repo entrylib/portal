@@ -44,7 +44,7 @@ says.
 
 To publish: write a claimset following the Claimset specification and the skills, which guide returns (not from
 memory, and with no format of your own), check it with validate, then submit it. EntryLib takes submissions and
-corrections in the current version of the specification only (`claimset migrate` upgrades a file). Write its text
+corrections in version 0.49 or later of the specification (`claimset migrate` upgrades a file). Write its text
 (mathematics in LaTeX between dollar signs, code in backticks, defined terms, citations) by the specification's
 statement text rules, summed up once in the claimset-submit skill's *Writing the text* (guide name='claimset-submit'),
 the same with or without a lab record and for an author's own paper or a conversion. A claimset whose artefacts name
