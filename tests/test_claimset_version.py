@@ -7,8 +7,8 @@ from portal.cli import main
 
 
 def test_versions():
-    assert claimset_ok(MIN_CLAIMSET) and claimset_ok("0.48.1") and claimset_ok("1.0")
-    assert not claimset_ok("0.47.2") and not claimset_ok("0.46.0")        # no cited claims, no with_derived_values
+    assert claimset_ok(MIN_CLAIMSET) and claimset_ok("0.49.1") and claimset_ok("1.0")
+    assert not claimset_ok("0.48.0") and not claimset_ok("0.47.2")        # no version 0.49 of the format
     assert claimset_ok(claimset.__version__)
 
 
