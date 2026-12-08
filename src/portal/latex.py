@@ -14,8 +14,10 @@ otherwise it is written as text. Standard library only.
 """
 
 import csv
+import html
 import io
 import re
+import unicodedata
 import urllib.parse
 import zipfile
 from pathlib import Path
@@ -43,10 +45,21 @@ ENV_NAME = {"theorem": "Theorem", "proposition": "Proposition", "lemma": "Lemma"
 #: The kinds of definition set out as a numbered `definition` when their text holds a formula.
 FORMAL_KINDS = {"concept", "method", "model", "variable"}
 #: The lab record's words for an evidence object's runs and plan, which the paper's design paragraph leaves out.
+#: In a plan's design: the sentence naming the script a run ran (`Run: benefits.py sensitivity.`).
+RUN_SENTENCE = re.compile(r"\s*Run: \S+(?: [\w-]+)*\.(?=\s|$)")
+#: A record's hypothesis and question IDs in a plan's design (`H17`, `Q1`), and a question named by a preposition or in
+#: a parenthesis of its own (`of Q2`, `(Q1)`), which is left out.
+HYPOTHESIS_ID = re.compile(r"\bH\d+\b")
+QUESTION_ID = re.compile(r"\bQ\d+\b")
+QUESTION_REF = re.compile(r"\s*\((?:Q\d+(?:,\s*)?)+\)|\s(?:of|in|from|under|for) Q\d+\b")
 LAB_RUNS = re.compile(r"^Lab runs? [A-Z0-9, and]+ under plans? [A-Z0-9, and]+\.\s*")
 #: A parenthesis that names a run or a file of the record, left out where checks of the same kind are said once.
 PARENTHESIS = re.compile(r"\s*\((?=[^()]*(?:\brun\b|\bRN\d+|\.md\b|\.py\b))[^()]*\)")
 
+#: The supplement's key to the record's IDs.
+RECORD_KEY = ("The record's IDs: C, a claim; D, a definition; E, an evidence object, and E1.T1 its table, E1.R1 its "
+              "result; A, an artefact; L, a limitation; B, a reference; H, a hypothesis, Q, a question, PL, a plan, "
+              "and RN, a run, of the lab record.")
 #: A table description's reference to another table of the record ("Summary of T1: ").
 SUMMARY_OF = re.compile(r"^Summary of T\d+:\s*")
 #: A table description's naming of the hypothesis it decided ("; hypothesis: H18"), the record's.
@@ -54,11 +67,28 @@ HYPOTHESIS_IN = re.compile(r"[;,]?\s*\bhypothesis: H\d+\b")
 #: Conditions of a table that belong to the record, left out of the paper's captions.
 RECORD_CONDITIONS = {"hypothesis", "lab_plan", "lab_run", "plan", "run"}
 
+#: A table whose cells take more characters than this across, or of more than eight columns, is set turned.
+WIDE_TABLE = 110
+#: A displayed formula shorter than this, in characters of its source, is set in the sentence.
+SHORT_DISPLAY = 40
+#: A displayed formula longer than this, in characters of its source, is set a size smaller.
+LONG_DISPLAY = 150
+#: The same in a numbered list (the supplement's proof steps), whose lines are narrower.
+LONG_DISPLAY_IN_LIST = 100
+#: A proof step's justification longer than this, with its formula, is a line after the display, not a tag.
+TAG_ROOM = 90
+
 #: A formula, a term mark or code (paper.SEGMENT), for splitting a text.
 SEGMENT = re.compile(r"\$\$.+?\$\$|\$[^$\s][^$]*?\$|\\\(.+?\\\)|\[\[[^\]]+\]\]|`[^`]+`", re.S)
 FENCED = re.compile(r"```[^\n]*\n(.*?)```", re.S)
 URL = re.compile(r"https?://[^\s<>\"{}\\^`|]+[^\s<>\"{}\\^`|.,;:!?)\]]")
 CLAIM_ID = re.compile(r"\b(C\d+)\b")
+#: An author and year written as a citation: `Geary (1947)`, `Eberl and Klar (2020)`, `Brys, Hubert and Struyf
+#: (2004)`, `Brys et al. (2004)`, `Fishburn's (1977)`; or in brackets, `(Chen 1996)`, `(Eberl and Klar, 2020)`.
+_NAME = r"[A-Z][\w-]*(?:['\u2019](?!s\b)[\w-]+)?"
+_NAMES = rf"{_NAME}(?:, {_NAME})*(?:,? (?:and|&) {_NAME})?"
+AUTHOR_YEAR = re.compile(rf"\b(?P<names>{_NAMES})(?P<etal> et al\.)?(?P<poss>['\u2019]s)?\s\((?P<year>\d{{4}})[a-z]?\)"
+                         rf"|\((?P<pnames>{_NAMES})(?P<petal> et al\.)?,? (?P<pyear>\d{{4}})[a-z]?\)")
 
 # ---------- characters ----------
 
@@ -73,6 +103,8 @@ for _table in (mathml.GREEK, mathml.OPERATORS, mathml.BIG):
 MATH_SYMBOLS.update({"−": "-", "·": "\\cdot", "∎": "\\blacksquare", "′": "\\prime", "″": "\\prime\\prime",
                      "²": "^{2}", "³": "^{3}", "¹": "^{1}", "½": "\\tfrac{1}{2}", "¼": "\\tfrac{1}{4}",
                      "×": "\\times", "±": "\\pm", "÷": "\\div", "¬": "\\neg", "°": "^{\\circ}"})
+#: A hyphen that is a minus sign: before a digit, after a space, an opening bracket or the start (not 1991-1998).
+MINUS = re.compile(r"(^|[\s(\[=])-(?=\.?\d)")
 TEXT_SPECIAL = {"\\": r"\textbackslash{}", "{": r"\{", "}": r"\}", "$": r"\$", "&": r"\&", "#": r"\#",
                 "^": r"\textasciicircum{}", "_": r"\_", "%": r"\%", "~": r"\textasciitilde{}", "<": r"\textless{}",
                 ">": r"\textgreater{}", "|": r"\textbar{}"}
@@ -170,8 +202,11 @@ class _Draft:
 
     def __init__(self):
         self.lines, self.trace, self.gaps, self._pending = [], [], [], []
+        self.anchors = set()
         self.unknown = set()
         self.refer = None                                 # how a claim's ID in a text is written, or a link to it
+        self.long_display = LONG_DISPLAY                  # shorter in the supplement's numbered proof steps
+        self.cite_author = None                           # an author and year in a text as a citation, or None
 
     # ----- text -----
     def esc(self, s):
@@ -191,7 +226,8 @@ class _Draft:
             else:
                 self.unknown.add(ch)
                 out.append(ch)
-        return "".join(out).replace("--", "-{}-").replace("--", "-{}-")     # no en or em dash from hyphens
+        out = "".join(out).replace("--", "-{}-").replace("--", "-{}-")      # no en or em dash from hyphens
+        return MINUS.sub(r"\1\\ensuremath{-}", out)                        # a hyphen before a number is a minus
 
     def url(self, u):
         u = str(u)
@@ -202,10 +238,13 @@ class _Draft:
     def plain(self, s, claims=()):
         """Text with no formulae: URLs as links, the IDs of the paper's claims as links to them."""
         out, last = [], 0
-        for m in re.finditer(URL.pattern + r"|" + CLAIM_ID.pattern, s):
+        for m in re.finditer(URL.pattern + r"|" + CLAIM_ID.pattern + r"|" + AUTHOR_YEAR.pattern, s):
             out.append(self.esc(s[last:m.start()]))
             word = m.group(0)
-            if word.startswith("http"):
+            if m.group("year") or m.group("pyear"):
+                cited = self.cite_author(m) if self.cite_author else None
+                out.append(cited if cited else self.esc(word))
+            elif word.startswith("http"):
                 out.append(self.url(word))
             elif word in claims:
                 out.append(self.refer(word) if self.refer else f"\\hyperref[claim:{word}]{{{word}}}")
@@ -219,6 +258,8 @@ class _Draft:
         safe = safe_math(tex)
         if safe is None:
             return f"\\texttt{{{self.esc(tex)}}}"
+        if display and len(safe) > self.long_display:     # a very long display shrinks to the line, if wider
+            return f"\\[{_fit(safe)}\\]"
         return f"\\[{safe}\\]" if display else f"${safe}$"
 
     def text(self, s, claims=()):
@@ -238,10 +279,21 @@ class _Draft:
     def _inline(self, s, claims):
         out, last = [], 0
         for m in SEGMENT.finditer(s):
+            if m.start() < last:
+                continue
             out.append(self._paragraphs(s[last:m.start()], claims))
             seg = m.group(0)
             if seg.startswith("$$"):
-                out.append(self.math(seg[2:-2], display=True))
+                body = seg[2:-2].strip()
+                after = s[m.end():m.end() + 1]
+                if len(body) < SHORT_DISPLAY:          # a short formula is set in the sentence
+                    out.append(self.math(body))
+                elif after and after in ",.;:":        # punctuation after a display goes inside it
+                    out.append(self.math(body + after, display=True))
+                    last = m.end() + 1
+                    continue
+                else:
+                    out.append(self.math(body, display=True))
             elif seg.startswith("\\("):
                 out.append(self.math(seg[2:-2]))
             elif seg.startswith("$"):
@@ -259,20 +311,31 @@ class _Draft:
         return "\n\n".join(self.plain(p, claims) for p in parts)
 
     # ----- lines -----
-    def gap(self, what, material=()):
+    def gap(self, what, material=(), anchor=None):
         """A visible gap for people to fill: what a paper needs that the claimset does not hold; `material`, what the
-        claimset gives towards it, listed under it in GAPS.md."""
-        self._pending.append((what, [m for m in material if m]))
+        claimset gives towards it, listed under it in GAPS.md. Its line ends with `% GAP: <anchor>`, a name that
+        stays when lines move."""
+        base = anchor or "-".join(re.findall(r"[a-z]+", what.lower())[:3]) or "gap"
+        name, n = base, 1
+        while name in self.anchors:
+            n += 1
+            name = f"{base}-{n}"
+        self.anchors.add(name)
+        self._pending.append((what, [m for m in material if m], name))
         return f"\\gap{{{self.esc(what)}}}"
 
     def add(self, tex="", obj=None, field=None):
         start = len(self.lines) + 1
         for line in str(tex).split("\n"):
-            self.lines.append(line)
-            n = len(self.lines)
+            names = []
             for _ in range(line.count("\\gap{")):
                 if self._pending:
-                    self.gaps.append((n, *self._pending.pop(0)))
+                    what, material, name = self._pending.pop(0)
+                    self.gaps.append((len(self.lines) + 1, what, material, name))
+                    names.append(name)
+            if names:
+                line += " % GAP: " + ", ".join(names)
+            self.lines.append(line)
         if obj is not None:
             self.trace.append((start, len(self.lines), obj, field or ""))
 
@@ -317,6 +380,55 @@ def _sentence_tex(s):
     return s[:1].upper() + s[1:]
 
 
+#: Earlier work: a note of fewer words than this is not printed, and a note sharing more than this share of its words
+#: with a longer one of the same work is left out.
+SHORT_NOTE_WORDS = 8
+NOTE_OVERLAP = 0.8
+
+
+def _distinct_notes(notes):
+    """(the notes to print, in their order; the notes left out): a note under SHORT_NOTE_WORDS words, or one whose
+    words are more than NOTE_OVERLAP shared with a longer note kept, is left out (listed under the gap instead)."""
+    def words(n):
+        return re.findall(r"\w+", n.lower())
+    kept = []
+    for n in sorted(notes, key=lambda x: -len(words(x))):
+        w = set(words(n))
+        if len(words(n)) < SHORT_NOTE_WORDS or any(len(w & set(words(k))) > NOTE_OVERLAP * len(w) for k in kept):
+            continue
+        kept.append(n)
+    return [n for n in notes if n in kept], [n for n in notes if n not in kept]
+
+
+def _fit(formula):
+    """A displayed formula shrunk to the width of the line when it is wider, never enlarged (a long chain of
+    equations cannot break)."""
+    return f"\\resizebox{{\\ifdim\\width>\\linewidth\\linewidth\\else\\width\\fi}}{{!}}{{$\\displaystyle {formula}$}}"
+
+
+def _value_tex(d, v):
+    """A result's value: an exact zero as 0, one under 0.001 in scientific notation to two figures
+    ($3.9\\times10^{-10}$, where a fixed number of decimals showed 0.0000), anything else as the reading view writes
+    it."""
+    if isinstance(v, (int, float)) and not isinstance(v, bool):
+        if v == 0:
+            return "0"
+        if abs(v) < 1e-3:
+            mantissa, exponent = f"{v:.1e}".split("e")
+            return f"${mantissa}\\times10^{{{int(exponent)}}}$"
+    return d.esc(value(v))
+
+
+def _refs(one, many, labels):
+    """`Table~\\ref{a}`, or `Tables~\\ref{a} and~\\ref{b}`, `Tables~\\ref{a}, \\ref{b} and~\\ref{c}`."""
+    if not labels:
+        return ""
+    refs = [f"\\ref{{{x}}}" for x in labels]
+    if len(refs) == 1:
+        return f"{one}~{refs[0]}"
+    return f"{many}~" + ", ".join(refs[:-1]) + f" and~{refs[-1]}"
+
+
 def json_key(x):
     """A value as a key that compares equal for equal values of any kind."""
     return repr(x)
@@ -324,6 +436,78 @@ def json_key(x):
 
 def _label(s):
     return re.sub(r"[^A-Za-z0-9.:-]", "-", str(s))
+
+
+#: A reference as printed: its authors (`Family, I. I.`, joined by commas, `and` or `&`) before `(YYYY)`.
+PRINTED = re.compile(r"^\s*(?P<authors>.+?)\s*\((?P<year>\d{4})[a-z]?\)\.?\s*(?P<rest>.*)$", re.S)
+PRINTED_AUTHOR = re.compile(r"((?:(?:van|von|der|den|de|da|di|du|la|le|del|della|ten|ter) )*[A-Z][\w'\u2019-]+"
+                            r"(?: [A-Z][\w'\u2019-]+)*), ((?:[A-Z]\.\s?-?)+)")
+SMALL_WORDS = {"a", "an", "and", "as", "at", "by", "for", "from", "in", "of", "on", "or", "the", "to", "with", "via"}
+
+
+def _printed_authors(text):
+    """(family names, year, complete) of a reference as printed, `Family, I. I., Family, I. and Family, I. (YYYY).
+    Title …`, or ([], "", False) when it does not begin so. `complete`: every name before the year was read."""
+    m = PRINTED.match(text or "")
+    if not m:
+        return [], "", False
+    names = PRINTED_AUTHOR.findall(m.group("authors"))
+    if not names:
+        return [], m.group("year"), False
+    rest = PRINTED_AUTHOR.sub("", m.group("authors"))
+    complete = not re.sub(r"[\s,&.]|\band\b", "", rest)
+    return [n[0] for n in names], m.group("year"), complete
+
+
+def _after_year(text):
+    m = PRINTED.match(text or "")
+    return m.group("rest") if m else text
+
+
+def _clean_text(s, name=False):
+    """Crossref's text as a paper prints it: HTML entities decoded, a title or `name` in capitals in title case."""
+    s = html.unescape(str(s or ""))
+    letters = [c for c in s if c.isascii() and c.isalpha()]     # a Greek letter among capitals is no exception
+    if len(letters) >= 3 and all(c.isupper() for c in letters):
+        words = s.lower().split(" ")
+        s = " ".join(w if (i and w in SMALL_WORDS) or not re.match(r"[a-z]", w) else w[:1].upper() + w[1:]
+                     for i, w in enumerate(words))                       # a Greek letter keeps its case
+        if name:
+            s = re.sub(r"(?<=[-'.])([a-z])", lambda m: m.group(1).upper(), s)     # Jean-Paul, O'Hagan, R. C.
+    return s
+
+
+def _bib_text(s):
+    """Text for a BibTeX field: escaped, and a Greek letter or a mathematical sign set as mathematics."""
+    out = site._bib_escape(s)
+    return "".join(f"${MATH_SYMBOLS[c]}$" if c in MATH_SYMBOLS else c for c in out)
+
+
+def _bib_base(authors, year, b):
+    """A reference's key before it is made unique: the first author's family name and the year, in ASCII
+    (`geary1947`); else what identifies it (`arxiv1912.01607`, `rock`), else its record ID."""
+    if authors:
+        name = unicodedata.normalize("NFKD", authors[0]).encode("ascii", "ignore").decode().lower()
+        name = re.sub(r"[^a-z]", "", name)
+        if name:
+            return name + (year or "")
+    t, kind = str(b.get("target") or ""), b.get("id_type")
+    if kind == "arxiv":
+        return "arxiv" + re.sub(r"[^0-9.]", "", t)
+    if kind == "url":
+        stem = re.sub(r"[^a-z0-9]", "", Path(urllib.parse.urlparse(t).path).stem.lower())
+        if stem:
+            return stem
+    return _bibkey(b["id"]).lower()
+
+
+def _unique_key(base, taken):
+    key, n = base, 0
+    while key in taken:
+        key = base + "abcdefghijklmnopqrstuvwxyz"[n % 26] * (1 + n // 26)
+        n += 1
+    taken.add(key)
+    return key
 
 
 def _bibkey(s):
@@ -378,6 +562,9 @@ class _Paper:
         self.tables_placed = set()
         self.cited = []                                   # bib keys cited, in order
         self.bib = {}                                     # reference ID -> bib key
+        self.by_author = {}                               # (first family name, year) -> [(key, families, ref)]
+        self.bib_gaps = []                                # (key, reference ID, what is missing)
+        self.reported = []                                # what GAPS.md reports and the draft does not change
         # the paper's numbering, as LaTeX gives it: theorems, propositions and lemmas share one counter
         self.env = {cid: self.env_of(c) for cid, c in self.claims.items()
                     if not P.is_assumption(c) and self.is_formal(c)}
@@ -390,6 +577,20 @@ class _Paper:
         self.deferred = []                                # (claim, proof evidence): proofs in the appendix
         self.checks = self.verification()                 # evidence that only checks proved claims by computation
         self.part_of = {cid: i for i, (_t, cids) in enumerate(self.parts(), 1) for cid in cids}
+        self.visiting = set()
+        self.current_part, self.designs_in_part = 0, {}
+        # a definition's symbol, as it is written in a formula: not inside a longer name (`\\nu` is not `\\nu_{0.5}`)
+        self.symbols = {}
+        for did, d in self.defs.items():
+            sym = d.get("symbol").strip().strip("$").strip() if isinstance(d.get("symbol"), str) else ""
+            if len(sym) >= 2 or (sym and sym.isalpha() and not sym.islower()):
+                self.symbols[did] = re.compile(r"(?<![A-Za-z\\])" + re.escape(sym) + r"(?![A-Za-z_])")
+        # a hypothesis of the record, by the claim that holds its verdict (a plan's design names it)
+        self.by_hypothesis = {}
+        for cid, c in self.claims.items():
+            h = (c.get("hypothesis") or {}).get("lab_event") if isinstance(c.get("hypothesis"), dict) else None
+            if isinstance(h, str):
+                self.by_hypothesis[h] = cid
         self.file_said = set()                            # tables held in a file, named once
         self.held = []                                    # those a claim names, said after it
 
@@ -452,12 +653,49 @@ class _Paper:
         loc = f"[{self.D.esc(locator)}]" if locator else ""
         return f"\\citet{loc}{{{key}}}" if text else f"\\citep{loc}{{{key}}}"
 
+    def author_year(self, m):
+        """An author and year written in a text as a citation, as `\\citet` (`\\citeauthor`'s `(\\citeyear)` for a
+        possessive, `\\citep` for one in brackets), when exactly one reference has that year and those authors: each
+        name written the family name of the author in its place, as many names as authors, or one and `et al.` for
+        three or more; else None, and the text stays as written."""
+        bracket = m.group("pyear") is not None
+        names = re.split(r",? (?:and|&) |, ", m.group("pnames") if bracket else m.group("names"))
+        names = [n.lower() for n in names if n]
+        etal = bool(m.group("petal") if bracket else m.group("etal"))
+        year = m.group("pyear") if bracket else m.group("year")
+        found = []
+        for (fam, yr), entries in self.by_author.items():
+            if yr != year or not fam or fam.split()[-1] != names[0]:
+                continue
+            for key, fams, b in entries:
+                printed = b.get("id_type") == "reference" and not _printed_authors(b.get("target"))[2]
+                last = [f.split()[-1] for f in fams]
+                if etal:
+                    ok = len(names) == 1 and (len(fams) >= 3 or printed)
+                else:
+                    ok = last[:len(names)] == names and (len(fams) == len(names) or printed)
+                if ok:
+                    found.append(key)
+        if len(found) != 1:
+            return None
+        key = found[0]
+        if key not in self.cited:
+            self.cited.append(key)
+        if bracket:
+            return f"\\citep{{{key}}}"
+        if m.group("poss"):
+            return f"\\citeauthor{{{key}}}'s (\\citeyear{{{key}}})"
+        return f"\\citet{{{key}}}"
+
     def xref(self, cid):
         """A claim as the paper names it ("Theorem~3", "Assumption~1", "Section~8"), or as the supplement does
         ("Claim~C5")."""
         if cid not in self.claims:
             return self.D.esc(cid)
         if self.mode == "supplement":
+            if self.P.is_assumption(self.claims[cid]):
+                where = f" ({self.number[cid].replace(' ', '~')} in the paper)" if cid in self.number else ""
+                return f"\\hyperref[claim:{cid}]{{Assumption~{cid}}}{where}"
             return f"\\hyperref[claim:{cid}]{{Claim~{cid}}}"
         if cid in self.env:
             return f"{ENV_NAME[self.env[cid]]}~\\ref{{thm:{cid}}}"
@@ -482,60 +720,104 @@ class _Paper:
 
     # ----- references -----
     def references(self):
-        """references.bib: the claimset itself, then each reference as the portal knows it."""
+        """references.bib: the claimset itself, then each reference as the portal knows it, each under a key of its
+        first author's family name and year (`geary1947`), and what is known of who wrote it (for citations in the
+        text written as an author and a year)."""
         entries = [site.bibtex(self.doc, self.base)]
+        self.bib_lines = []                               # (reference ID, key): traceability of references.bib
+        taken = {self.self_key}
         for b in self.refs.values():
-            key = _bibkey(b["id"])
+            authors, year = self.who(b)
+            key = _unique_key(_bib_base(authors, year, b), taken)
             self.bib[b["id"]] = key
-            entries.append(self.entry(key, b))
+            self.by_author.setdefault(((authors[0] if authors else "").lower(), year), []).append(
+                (key, [a.lower() for a in authors], b))
+            entries.append(self.entry(key, b, authors, year))
+            self.bib_lines.append((b["id"], key))
         return "\n".join(entries)
 
-    def entry(self, key, b):
+    def who(self, b):
+        """(family names of the authors, year) of a reference, as far as the portal knows them: from Crossref's
+        metadata kept at publication, or from a reference as printed that begins `Family, I.` and holds `(YYYY)`."""
+        known = self.refs_known.get(b["id"])
+        if isinstance(known, dict) and known.get("title"):
+            fams = [_clean_text(a.get("family") or "", name=True) for a in known.get("authors") or []
+                    if isinstance(a, dict)]
+            year = str(known.get("year") or "")
+            return [f for f in fams if f], year if re.fullmatch(r"\d{4}", year) else ""
+        if b.get("id_type") == "reference" and isinstance(b.get("target"), str):
+            return _printed_authors(b["target"])[:2]
+        return [], ""
+
+    def entry(self, key, b, authors, year):
         target, kind = b.get("target"), b.get("id_type")
         known = self.refs_known.get(b["id"])
-        fields = []
+        fields, missing = [], []
         if isinstance(known, dict) and known.get("title"):
-            authors = " and ".join(
-                site._bib_escape(f"{a.get('family', '')}, {a.get('initials', '')}".strip(", "))
+            names = " and ".join(
+                _bib_text(f"{_clean_text(a.get('family', ''), name=True)}, {a.get('initials', '')}".strip(", "))
                 for a in known.get("authors") or [] if isinstance(a, dict))
-            fields += [("author", authors), ("title", "{" + site._bib_escape(known["title"]) + "}"),
+            fields += [("author", names), ("title", "{" + _bib_text(_clean_text(known["title"])) + "}"),
                        ("year", known.get("year"))]
             if known.get("container"):
                 kind_ = "article"
-                fields += [("journal", site._bib_escape(known["container"])), ("volume", known.get("volume")),
-                           ("number", known.get("issue")), ("pages", str(known.get("page") or "").replace("-", "--"))]
+                volume, issue = known.get("volume"), known.get("issue")
+                fields += [("journal", _bib_text(_clean_text(known["container"]))), ("volume", volume),
+                           ("number", issue if volume else None),       # a number without a volume is BibTeX's warning
+                           ("pages", str(known.get("page") or "").replace("-", "--"))]
             elif known.get("publisher"):
                 kind_ = "book"
-                fields.append(("publisher", site._bib_escape(known["publisher"])))
+                fields.append(("publisher", _bib_text(_clean_text(known["publisher"]))))
             else:
                 kind_ = "misc"
             if known.get("url"):
                 fields.append(("url", known["url"]))
             if known.get("note"):
-                fields.append(("note", site._bib_escape(known["note"])))
+                fields.append(("note", _bib_text(known["note"])))
         else:
             kind_ = "misc"
-            fields.append(("key", key))
-            if kind == "reference":
-                fields.append(("note", site._bib_escape(target)))
+            if kind == "reference" and isinstance(target, str):
+                printed, n = _printed_authors(target), len(authors)
+                if authors:
+                    fields.append(("author", " and ".join(_bib_text(a) for a in authors[:n])
+                                   + ("" if printed[2] else " and others")))
+                fields += [("year", year), ("note", _bib_text(_after_year(target)))]
+                missing.append("printed only: complete its title, journal or publisher, volume and pages")
             elif kind == "url":
-                fields.append(("url", str(target)))
+                title = self.title_from_artefact(target)
+                fields += [("key", _bib_text(title) if title else key), ("title", _bib_text(title)),
+                           ("howpublished", "\\url{" + str(target).replace("%", r"\%") + "}")]
+                missing.append("a web address only: give its author and year")
             elif kind == "arxiv":
-                fields += [("title", f"arXiv:{site._bib_escape(target)}"), ("eprint", site._bib_escape(target)),
-                           ("archiveprefix", "arXiv"), ("url", f"https://arxiv.org/abs/{target}")]
+                fields += [("key", key), ("eprint", _bib_text(target)), ("archiveprefix", "arXiv"),
+                           ("url", f"https://arxiv.org/abs/{target}"), ("note", f"arXiv:{_bib_text(target)}")]
+                missing.append(f"arXiv:{target} only: give its authors, title and year")
             elif kind == "claimset" and isinstance(target, str):
                 m = pageview.GLOBAL_ID.fullmatch(target)
-                fields.append(("title", site._bib_escape(target)))
+                fields += [("key", key), ("title", _bib_text(target))]
                 if m:
                     fields.append(("url", f"{self.base}/p/{m.group(1)}{m.group(2) or ''}"))
             elif kind != "doi":
-                fields.append(("note", site._bib_escape(f"{kind}: {target}")))
+                fields += [("key", key), ("note", _bib_text(f"{kind}: {target}"))]
+            else:
+                fields.append(("key", key))
+                missing.append(f"doi:{target} only, its metadata not kept: give its authors, title and year")
         if kind == "doi" and target:
-            fields.append(("doi", site._bib_escape(target)))
+            fields.append(("doi", _bib_text(target)))
         if b.get("archive_uri"):
             fields.append(("note", "Archived at \\url{" + str(b["archive_uri"]).replace("%", r"\%") + "}"))
+        if missing:
+            self.bib_gaps.append((key, b["id"], "; ".join(missing)))
         body = ",\n".join(f"  {k} = {{{v}}}" for k, v in fields if v)
         return f"@{kind_}{{{key},\n{body}\n}}\n"
+
+    def title_from_artefact(self, url):
+        """A web reference's title from the claimset's own words: the description of the artefact at that address,
+        to its first full stop or parenthesis."""
+        for a in self.P.artefacts:
+            if a.get("uri") == url and isinstance(a.get("description"), str):
+                return re.split(r"\s*\(|\.\s", a["description"].strip(), maxsplit=1)[0].rstrip(".")
+        return ""
 
     def source(self, s):
         """A definition's `source`, or a cited support's target, as a citation."""
@@ -575,6 +857,9 @@ class _Paper:
             "\\setlength{\\emergencystretch}{3em}",
             "\\usepackage[round,authoryear]{natbib}",
             "\\usepackage[hidelinks]{hyperref}",
+            "\\usepackage{xurl}",
+            "\\usepackage{dcolumn,rotating}",
+            "\\newcolumntype{d}{D{.}{.}{-1}}",
             "\\newtheorem{theorem}{Theorem}",
             "\\newtheorem{proposition}[theorem]{Proposition}",
             "\\newtheorem{lemma}[theorem]{Lemma}",
@@ -590,7 +875,8 @@ class _Paper:
 
     def title(self):
         D, p = self.D, self.p
-        thanks = (f"This paper is the human edition of the claimset \\href{{{self.url}}}{{{D.esc(self.global_id)}}} "
+        named = f"\\href{{{self.url}}}{{\\nolinkurl{{{self.global_id}}}}}"     # an identifier that may break
+        thanks = (f"This paper is the human edition of the claimset {named} "
                   f"\\citep{{{self.self_key}}}, published on EntryLib, which records each of its claims with the "
                   "evidence, assumptions and limitations it rests on.")
         self.cited.append(self.self_key)
@@ -601,7 +887,8 @@ class _Paper:
             lines = [D.esc(c.get("name") or "")]
             if "guarantor" in _strs(c.get("positions")):
                 lines[0] += "\\thanks{Corresponding author: " + D.gap(f"an email address for {c.get('name')}") + "}"
-            lines.append(D.esc(c["affiliation"]) if c.get("affiliation")
+            # an affiliation wraps: \\author sets each author as a table row, which would run past the page
+            lines.append(f"\\parbox{{0.9\\textwidth}}{{\\centering {D.esc(c['affiliation'])}}}" if c.get("affiliation")
                          else D.gap(f"the affiliation of {c.get('name')}"))
             if c.get("orcid"):
                 lines.append(f"ORCID \\href{{https://orcid.org/{D.esc(c['orcid'])}}}{{{D.esc(c['orcid'])}}}")
@@ -690,19 +977,25 @@ class _Paper:
         for key in order:
             w = works[key]
             r = w["r"]
+            w["printed"], left = _distinct_notes(w["notes"])
             claims = "; ".join(f"{self.claim_name(self.claims[c]) or c} ({verb.lower()})"
                                for verb, cids in w["by"].items() for c in cids)
-            material.append(f"{r.get('reference') or r.get('target')}: {claims}")
-        D.add(D.gap("the earlier work this paper builds on, and what it leaves open", material))
+            name = self.bib.get(r.get("reference")) or r.get("reference") or r.get("target")
+            material.append(f"{name}: {claims}" + "".join(f"; a note left out of the text: \"{n}\"" for n in left))
+        D.add(D.gap("the earlier work this paper builds on, and what it leaves open", material, anchor="earlier-work"))
         for key in order:
             w = works[key]
-            if not w["notes"]:
-                continue                                 # a work related without a note is listed in GAPS.md only
+            if not w["printed"]:
+                continue                     # a work related without a note, or with short ones, is in GAPS.md only
             r = w["r"]
-            cite = (self.cite(r["reference"], r.get("locator")) if r.get("reference") in self.bib
-                    else "(" + D.esc(f"{r.get('id_type', '')}: {r.get('target', '')}") + ")")
-            text = " ".join(self.t(n).strip() for n in w["notes"])
-            text = (text[:-1] if text.endswith(".") else text) + f" {cite}."
+            text = " ".join(self.t(n).strip() for n in w["printed"])
+            ref = self.bib.get(r.get("reference"))
+            if ref and f"{{{ref}}}" in text:
+                pass                         # the note names the work by its author and year: cited there
+            else:
+                cite = (self.cite(r["reference"], r.get("locator")) if ref
+                        else "(" + D.esc(f"{r.get('id_type', '')}: {r.get('target', '')}") + ")")
+                text = (text[:-1] if text.endswith(".") else text) + f" {cite}."
             D.blank()
             D.add(text, ",".join(c for cids in w["by"].values() for c in cids), "relations")
         D.blank()
@@ -710,37 +1003,94 @@ class _Paper:
     def body(self):
         for i, (title, cids) in enumerate(self.parts(), 1):
             D = self.D
+            self.current_part = i
             D.add(f"\\section{{{D.esc(title)}}}\\label{{sec:part-{i}}}", "paper", "sections")
             D.add(D.gap(f"a sentence leading into this section ({title})",
                         [self.claim_name(self.claims[c]) or c for c in cids]))
             D.blank()
             plain = [c for c in cids if c not in self.env]
+            kinds = [self.env[c] for c in cids if c in self.env]
+            if len(kinds) >= 4:                 # a lemma or two among propositions: reported, the kind is the role's
+                common = max(set(kinds), key=kinds.count)
+                for kind in sorted(set(kinds) - {common}):
+                    odd = [c for c in cids if self.env.get(c) == kind]
+                    if len(odd) * 3 <= len(kinds):
+                        names = _list([f"{self.claim_name(self.claims[c]) or c} ({c})" for c in odd])
+                        self.reported.append(
+                            f"In the section '{title}', {names} {'is' if len(odd) == 1 else 'are'} set as "
+                            f"{kind}{'' if len(odd) == 1 else 's'} and the others as {common}s: the kind comes from "
+                            "each claim's role, which the claimset sets")
             for cid in cids:
                 self.paper_claim(self.claims[cid], runin=len(plain) > 1)
 
     def before(self, c):
-        """What a claim needs set out just before it: its assumptions, the definitions it is the first to use, the
-        design of the evidence it is the first to cite."""
+        """What a claim needs set out just before it: its assumptions, the definitions it is the first to use (and
+        those they use, first), the design of the evidence it is the first to cite."""
         own = [a for a in _strs(c.get("assumptions")) if a in self.claims and a not in self.view.assumes(c)]
         for a in self.view.assumes(c) + own:
             if a not in self.number:
                 self.assumption(self.claims[a])
-        new = self.view.new_terms(c)
-        e = self.proof_of(c)
-        for st in _dicts((e or {}).get("steps")):
-            for b in _strs(st.get("by")):
-                if b in self.defs and b not in self.view.introduced and b not in new:
-                    new.append(b)
-                    self.view.introduced.append(b)
-        for did in new:
-            self.definition(self.defs[did])
+        designs = []
         for sp in _dicts(c.get("support")):
             eid = sp.get("evidence")
             e = self.evidence.get(eid) if isinstance(eid, str) else None
             if e is None or sp.get("kind") == "formal_proof" or eid in self.checks or eid in self.designs_placed:
                 continue
             self.designs_placed.add(eid)
-            self.design_paragraph(e)
+            designs.append(e)
+        texts = [c.get("statement")] + [e.get("description") for e in designs]
+        roots = []
+        about = c.get("about") if isinstance(c.get("about"), dict) else {}
+        for key in ("subject", "object", "comparator", "conditions"):
+            v = about.get(key)
+            roots += [x for x in _strs(v if isinstance(v, list) else [v]) if x in self.defs]
+        proof = self.proof_of(c)
+        for st in _dicts((proof or {}).get("steps")):
+            texts.append(st.get("statement"))
+            roots += [b for b in _strs(st.get("by")) if b in self.defs]
+        for t in texts:
+            roots = self.uses(t) + roots
+        for did in self.in_order(roots):
+            self.definition(self.defs[did])
+        for e in designs:
+            self.design_paragraph(e, c)
+
+    def uses(self, text):
+        """The definitions a text uses, in its order: those it marks (`[[D2:…]]`) and those whose `symbol` it
+        writes in a formula."""
+        if not isinstance(text, str):
+            return []
+        found = [(m.start(), m.group(1)) for m in pageview.TERM.finditer(text) if m.group(1) in self.defs]
+        formulas = [(m.start(), m.group(0)) for m in SEGMENT.finditer(text) if m.group(0).startswith(("$", "\\("))]
+        for did, pat in self.symbols.items():
+            for start, f in formulas:
+                if pat.search(f):
+                    found.append((start, did))
+                    break
+        return [did for _p, did in sorted(found, key=lambda x: x[0])]
+
+    def in_order(self, roots):
+        """The definitions not yet set out that `roots` need, each after those its own text uses; a definition with
+        `members` is followed by its members."""
+        out = []
+
+        def add(did, depth=0):
+            if did in self.view.introduced or did in out or did in self.visiting or depth > 30:
+                return
+            self.visiting.add(did)
+            for dep in self.uses(self.defs[did].get("definition")):
+                if dep != did:
+                    add(dep, depth + 1)
+            self.visiting.discard(did)
+            if did not in out and did not in self.view.introduced:
+                out.append(did)
+                for m in _strs(self.defs[did].get("members")):
+                    if m in self.defs:
+                        add(m, depth + 1)
+        for did in roots:
+            add(did)
+        self.view.introduced += out
+        return out
 
     def assumption(self, c):
         D = self.D
@@ -751,32 +1101,56 @@ class _Paper:
         D.blank()
 
     def definition(self, d):
+        """A definition: a numbered `definition`, its source in its title, when it is a concept, method, model or
+        variable defined by a formula; else a paragraph under its term, unlabelled (nothing refers to it by number)."""
         D = self.D
         text = d.get("definition") if isinstance(d.get("definition"), str) else ""
         term = self.t(d.get("term") or d["id"])
         sym = f", {self.t(d['symbol'])}" if isinstance(d.get("symbol"), str) and d["symbol"].strip() else ""
         src = self.source(d.get("source")) if d.get("source") else ""
-        tail = (f" {src}." if src and not src.startswith("\\cite") else (f" {src}" if src else ""))
-        label = f"\\label{{def:{_label(d['id'])}}}"
         if d.get("kind") in FORMAL_KINDS and ("$" in text or "\\(" in text):
             self.counters["definition"] += 1
             self.number[d["id"]] = f"Definition {self.counters['definition']}"
             self.def_ref[d["id"]] = f"Definition~\\ref{{def:{_label(d['id'])}}}"
-            D.add(f"\\begin{{definition}}{self.title_arg(term + sym)}{label}\n{self.t(text)}{tail}\n"
+            cited = src.replace("\\citep", "\\citealp", 1) if src.startswith("\\citep") else src
+            title = term + sym + (f"; {cited}" if cited else "")
+            D.add(f"\\begin{{definition}}{self.title_arg(title)}\\label{{def:{_label(d['id'])}}}\n{self.t(text)}\n"
                   "\\end{definition}", d["id"], "term, symbol, definition, source")
         else:
             self.def_ref[d["id"]] = f"\\emph{{{term}}}"
-            D.add(f"\\paragraph{{{_sentence_tex(term)}{sym}.}}{label} {self.t(text)}{tail}", d["id"],
+            tail = (f" {src}." if src and not src.startswith("\\cite") else (f" {src}" if src else ""))
+            D.add(f"\\paragraph{{{_sentence_tex(term)}{sym}.}} {self.t(text)}{tail}", d["id"],
                   "term, symbol, definition, source")
         D.blank()
 
-    def design_paragraph(self, e):
+    def design_paragraph(self, e, c):
+        """An evidence object's design, as its plan wrote it, before the result it is for: titled *Design of the
+        study*, and by that result's name where its section has another. The record's words are left out: the runs
+        and plan it names, the script a run ran (`Run: …`); a hypothesis ID becomes the theorem or section that holds
+        its claim, and a question ID, which names nothing in the claimset, is left out and reported."""
         desc = e.get("description") if isinstance(e.get("description"), str) else ""
         desc = LAB_RUNS.sub("", desc, count=1)
         desc = re.sub(r"^Design:\s*", "", desc)
+        desc = RUN_SENTENCE.sub("", desc)
+        desc = HYPOTHESIS_ID.sub(lambda m: f"\x00{self.by_hypothesis[m.group(0)]}\x00"
+                                 if m.group(0) in self.by_hypothesis else m.group(0), desc)
+        dropped = sorted(set(QUESTION_ID.findall(desc)))
+        desc = QUESTION_REF.sub("", desc)
+        left = sorted(set(QUESTION_ID.findall(desc)))
+        if dropped:
+            self.reported.append(f"The design of the study for {self.claim_name(c) or 'a result'} named the record's "
+                                 f"question{'s' if len(dropped) > 1 else ''} {', '.join(dropped)}, which the claimset "
+                                 "does not hold" + (": left out of the paper" if not left else
+                                                    f"; {', '.join(left)} is still in its text: reword it"))
         if not desc.strip():
             return
-        self.D.add(f"\\paragraph{{Design.}} {self.t(desc)}", e["id"], "description")
+        n = self.designs_in_part.get(self.current_part, 0) + 1
+        self.designs_in_part[self.current_part] = n
+        name = self.claim_name(c)
+        title = "Design of the study" + (f" ({self.D.text(name)})" if n > 1 and name else "")
+        text = self.t(desc)
+        text = re.sub(r"\x00(C\d+)\x00", lambda m: self.xref(m.group(1)), text)
+        self.D.add(f"\\paragraph{{{title}.}} {text}", e["id"], "description")
         self.D.blank()
 
     def paper_claim(self, c, runin):
@@ -797,12 +1171,22 @@ class _Paper:
         head = f"\\paragraph{{{D.esc(name)}.}}" if runin and name else ""
         text = self.statement(c.get("statement"), emph=False)
         D.add(f"{head}\\label{{claim:{cid}}} {text}".strip(), cid, "name, statement" if head else "statement")
+        tables, figures, self.held = [], [], []
+        for sp in _dicts(c.get("support")):
+            t, f = self.plain_support(c, sp)
+            tables += [x for x in t if x not in tables]
+            figures += [x for x in f if x not in figures]
+        if tables or figures:                   # one sentence: "See Tables 2 and 3 and Figure 1."
+            D.add("See " + _list([x for x in (_refs("Table", "Tables", tables), _refs("Figure", "Figures", figures))
+                                  if x]) + ".", cid, "support")
+        if self.held:
+            many = len(self.held) > 1
+            D.add(f"The full table{'s are' if many else ' is'} at " + _list([D.url(u) for _t, u in self.held])
+                  + ".", ",".join(t for t, _u in self.held), "rows_file")
         scope = c.get("scope") if isinstance(c.get("scope"), dict) else {}
         conds = _strs(scope.get("conditions"))
         if conds:
-            D.add("It holds for " + "; ".join(self.t(x) for x in conds) + ".", cid, "scope")
-        for sp in _dicts(c.get("support")):
-            self.plain_support(c, sp)
+            D.add("This holds for " + "; ".join(self.t(x) for x in conds) + ".", cid, "scope")
         D.blank()
 
     def formal_support(self, c, sp):
@@ -846,8 +1230,14 @@ class _Paper:
                           for b in _strs(st.get("by")) if b in self.claims or b in self.defs])
             safe = safe_math(s.strip()) if isinstance(s, str) and pageview.bare_formula(s) else None
             if safe is not None:
-                tag = f"\\tag*{{by {refs}}}" if refs else ""
-                D.add(f"\\[{safe}{tag}\\]", e["id"], f"steps.{st.get('id', '')}")
+                by = [b for b in _strs(st.get("by")) if b in self.claims or b in self.defs]
+                body = _fit(safe) if len(safe) > LONG_DISPLAY else safe
+                if refs and (len(by) > 1 or len(safe) + len(refs) > TAG_ROOM):
+                    # a long justification beside a formula runs over the line: it follows the display
+                    D.add(f"\\[{body}\\]\n\\noindent\\hfill by {refs}\\par", e["id"], f"steps.{st.get('id', '')}")
+                else:
+                    tag = f"\\tag*{{by {refs}}}" if refs else ""
+                    D.add(f"\\[{body}{tag}\\]", e["id"], f"steps.{st.get('id', '')}")
             else:
                 text = self.t(s).rstrip()
                 if refs:
@@ -869,20 +1259,10 @@ class _Paper:
             said += [self.result(r) for r in _dicts(e.get("results")) if r.get("id") in wanted]
             if said:
                 D.add("The estimates: " + "; ".join(said) + ".", e["id"], "estimate, results")
-            refs, self.held = [], []
-            for t in _dicts(e.get("tables")):
-                if t.get("id") in wanted:
-                    ref = self.paper_table(e, t)
-                    if ref:
-                        refs.append(ref)
-            for a in self.figures_of(sp, e):
-                refs.append(self.figure(a))
-            if refs:
-                D.add("See " + _list(list(dict.fromkeys(refs))) + ".", cid, "support")
-            if self.held:
-                many = len(self.held) > 1
-                D.add(f"The full table{'s are' if many else ' is'} at " + _list([D.url(u) for _t, u in self.held])
-                      + ".", ",".join(t for t, _u in self.held), "rows_file")
+            tables = [x for x in (self.paper_table(e, t) for t in _dicts(e.get("tables")) if t.get("id") in wanted)
+                      if x]
+            figures = [self.figure(a) for a in self.figures_of(sp, e)]
+            return tables, figures
         elif kind == "argument":
             self.argument(sp)
         elif kind == "cited":
@@ -899,6 +1279,7 @@ class _Paper:
             arts = [a for a in _strs(sp.get("artefacts")) if a in self.arts]
             uris = [D.url(self.arts[a]["uri"]) for a in arts if isinstance(self.arts[a].get("uri"), str)]
             D.add("It is shown by construction" + (f" in {_list(uris)}" if uris else "") + ".", cid, "support")
+        return [], []
 
     def figures_of(self, sp, e):
         """The figures a support names, and those of its evidence that show what it cites (as the paper view)."""
@@ -916,7 +1297,7 @@ class _Paper:
         if _dicts(t.get("rows")):
             if tid not in self.tables_placed:
                 self.table(e, t)
-            return f"Table~\\ref{{tab:{_label(tid)}}}" if self.printed_rows(tid, t) else ""
+            return f"tab:{_label(tid)}" if self.printed_rows(tid, t) else ""
         src = t.get("rows_file")
         a = self.arts.get(src) or {}
         if tid not in self.file_said and isinstance(a.get("uri"), str):
@@ -938,7 +1319,7 @@ class _Paper:
                                        interval(r.get("interval"))) if x)
         cond = self.conditions(r.get("conditions"))
         return (f"{self.term(var)}{' (' + D.esc(stat) + ')' if stat else ''} = "
-                f"{'about ' if r.get('approximate') is True else ''}{D.esc(value(r.get('value')))}"
+                f"{'about ' if r.get('approximate') is True else ''}{_value_tex(D, r.get('value'))}"
                 f"{' ' + D.esc(extra) if extra else ''}{' (' + cond + ')' if cond else ''}")
 
     def statement(self, s, emph=True):
@@ -978,58 +1359,109 @@ class _Paper:
             return out + self.D.esc(note)
         return self.term(c)
 
-    def headers(self, columns):
-        """The columns' headers, and what they all share (their variable, the conditions every one of them has), said
-        once in the caption instead: a header names what sets its column apart, and a long one wraps."""
+    def headers(self, columns, units=()):
+        """The value columns' header rows, each a list of (text, span), and what every column shares, said once.
+        One thing sets the columns apart: one row under a spanning header that says what they share. Two or more:
+        the first, which runs over neighbouring columns, spans them above the rest; what all share goes in the
+        caption. A header never reads `name: value`: a value is named alone, a number with its key (`$k = 1$`)."""
+        D = self.D
+        units = list(units) + [None] * len(columns)
+
+        def unit(i):
+            u = units[i]
+            return f" ({D.esc(u)})" if isinstance(u, str) and u and u != "1" else ""
         dicts = [c for c in columns if isinstance(c, dict)]
         if len(dicts) < 2 or len(dicts) != len(columns):
-            return [self.wrap(self.column(c)) for c in columns], ""
-        variables = {json_key(c.get("variable")) for c in dicts}
-        same_var = len(variables) == 1
-        conds = [c.get("conditions") if isinstance(c.get("conditions"), dict) else {} for c in dicts]
-        common = {k: v for k, v in conds[0].items() if all(json_key(x.get(k)) == json_key(v) and k in x for x in conds)}
-        out = []
-        for c, cd in zip(dicts, conds, strict=True):
-            rest = {k: v for k, v in cd.items() if k not in common}
-            head = "; ".join(f"{self.term(k)}: {self.term(v)}" for k, v in rest.items())
-            if not same_var:
-                head = self.term(c.get("variable")) + (f" ({head})" if head else "")
-            out.append(self.wrap((head or self.term(c.get("variable"))) + self.D.esc(statistic_note(c))))
-        shared = []
-        if same_var:
-            shared.append(self.term(dicts[0].get("variable")))
-        if common:
-            shared.append(self.conditions(common))
-        return out, "; ".join(shared)
+            return [[(self.wrap(self.column(c) + unit(i)), 1) for i, c in enumerate(columns)]], ""
+        items = []
+        for c in dicts:
+            cd = dict(c.get("conditions")) if isinstance(c.get("conditions"), dict) else {}
+            items.append([("variable", c.get("variable"))] + list(cd.items()))
+        keys = list(dict.fromkeys(k for it in items for k, _ in it))
+        value_of = [dict(it) for it in items]
+        varying = [k for k in keys if len({json_key(v.get(k)) for v in value_of}) > 1]
+        shared_keys = [k for k in keys if k not in varying and all(k in v for v in value_of)]
+
+        def say(k, v):
+            if k == "variable":
+                return self.term(v)
+            if isinstance(v, (int, float)) and not isinstance(v, bool):
+                return f"${D.esc(k)} = {D.esc(number(v))}$" if re.fullmatch(r"[A-Za-z]", str(k)) else \
+                    f"{self.term(k)} {D.esc(number(v))}"
+            return self.term(v)
+        shared = ", ".join(say(k, value_of[0][k]) for k in shared_keys)
+        notes = [D.esc(statistic_note(c)) for c in dicts]
+        if not varying:
+            return [[(self.wrap(shared + notes[i] + unit(i)), 1) for i in range(len(dicts))]], ""
+        bottom_keys = varying[1:] if len(varying) > 1 else varying
+        bottom = [(self.wrap(", ".join(say(k, value_of[i].get(k)) for k in bottom_keys if k in value_of[i])
+                             + notes[i] + unit(i)), 1) for i in range(len(dicts))]
+        if len(varying) == 1:
+            top = [(shared, len(dicts))] if shared else None
+            return ([top, bottom] if top else [bottom]), ""
+        top, i = [], 0
+        while i < len(dicts):
+            j = i
+            here = json_key(value_of[i].get(varying[0]))
+            while j + 1 < len(dicts) and json_key(value_of[j + 1].get(varying[0])) == here:
+                j += 1
+            top.append((say(varying[0], value_of[i].get(varying[0])), j - i + 1))
+            i = j + 1
+        return [top, bottom], shared
 
     def wrap(self, head):
         """A long header in a box of its own width, so that a table of many columns is not shrunk to nothing."""
-        return f"\\parbox[b]{{2.6cm}}{{\\raggedright {head}}}" if len(head) > 22 else head
+        return f"\\parbox[b]{{2.6cm}}{{\\centering {head}}}" if len(head) > 22 else head
+
+    def cell(self, v):
+        """A value in a column aligned on the decimal point (`d`): a number as it is, a minus sign set by the column;
+        anything else in a cell of its own."""
+        s = value(v)
+        if isinstance(v, (int, float)) and not isinstance(v, bool) and re.fullmatch(r"-?\d+(\.\d+)?", s):
+            return s
+        if isinstance(v, (int, float)) and not isinstance(v, bool):
+            m = re.fullmatch(r"(-?\d+(?:\.\d+)?)e([+-]?\d+)", s)
+            if m:
+                return f"\\multicolumn{{1}}{{r}}{{${m.group(1)}\\times10^{{{int(m.group(2))}}}$}}"
+        return f"\\multicolumn{{1}}{{r}}{{{self.D.esc(s)}}}" if s else ""
 
     def table(self, e, t):
         """A result table where a claim first cites it, its caption its description, and its values in
-        tables/<E>.<T>.csv, exact."""
+        tables/<E>.<T>.csv, exact. Numbers are aligned on the decimal point; a table wider than the text is turned on
+        a page of its own, and shrunk only if it is still too wide."""
         D, eid = self.D, e["id"]
         tid = f"{eid}.{t.get('id')}"
         if tid in self.tables_placed:
             return
         self.tables_placed.add(tid)
         rows = _dicts(t.get("rows"))
-        cols, shared = self.headers(t.get("columns") or [])
+        columns = t.get("columns") or []
         units = t.get("units") if isinstance(t.get("units"), list) else []
-        cols = [f"{c} ({D.esc(u)})" if isinstance(u, str) and u and u != "1" else c
-                for c, u in zip(cols, units + [None] * len(cols), strict=False)]
-        labels = [self.term(x) for x in t.get("row_labels") or []]
+        header_rows, shared = self.headers(columns, units)
+        labels = [self.term(x) for x in t.get("row_labels") or []] or ["Row"]
         caption = (self.caption(t.get("description", "")) if self.mode == "paper" else self.t(t.get("description", "")))
         caption = caption or D.esc(tid)
         conds = {k: v for k, v in (t.get("conditions") or {}).items() if k not in RECORD_CONDITIONS} \
             if isinstance(t.get("conditions"), dict) else {}
         if conds:
-            caption += f" ({self.conditions(conds)})"
+            said = [self.term(v) for v in conds.values() if self.term(v) not in caption]
+            if said:
+                caption += f" ({', '.join(said)})"
         if shared:
-            caption = caption.rstrip(".") + f". Each column: {shared}"
-        spec = "l" * max(len(labels), 1) + "r" * len(cols)
-        head = (labels or ["Row"]) + cols
+            caption = caption.rstrip(".") + f"; values: {shared}"
+        n_left, n_vals = len(labels), len(columns)
+        spec = "l" * n_left + "d" * n_vals
+        head = []
+        for k, row in enumerate(header_rows):
+            last = k == len(header_rows) - 1
+            cells = [(f"\\multicolumn{{1}}{{l}}{{{x}}}" if last else "") for x in labels]
+            rules, col = [], n_left + 1
+            for text, span in row:
+                cells.append(f"\\multicolumn{{{span}}}{{c}}{{{text}}}")
+                if not last and text:
+                    rules.append(f"\\cmidrule(lr){{{col}-{col + span - 1}}}")
+                col += span
+            head.append(" & ".join(cells) + " \\\\" + ("".join(rules) if rules else ""))
         shown = self.printed_rows(tid, t)                  # a paper prints the rows its claims cite; the CSV, all
         body = []
         for r in shown:
@@ -1037,30 +1469,34 @@ class _Paper:
             note = statistic_note(r)
             if note:
                 left[-1] += D.esc(note)
-            vals = [D.esc(value(v)) for v in r.get("values") or []]
-            cells = ["{}" + x if x.startswith("[") else x for x in left + vals]   # not an option of the row end
+            vals = [self.cell(v) for v in r.get("values") or []]
+            cells = ["{}" + x if x.startswith("[") else x for x in left] + vals   # not an option of the row end
             body.append(" & ".join(cells) + " \\\\")
         whole = f"tables/{tid}.csv"
         if len(shown) < len(rows):
             caption += (f". The {len(shown)} rows the claims cite, of {len(rows)}; all are in "
                         f"\\texttt{{{D.esc(whole)}}}")
+        cells_by_column = zip(*[r.split(" & ") for r in body], strict=False) if body else []
+        width = sum(max([len(re.sub(r"\\[a-z]+|[{}$]", "", c)) for c in col] + [8]) for col in cells_by_column)
+        wide = n_left + n_vals > 8 or width > WIDE_TABLE
         if not shown:
             D.add(f"The full table, of {len(rows)} rows, is in \\texttt{{{D.esc(whole)}}}.", tid, "rows")
         elif len(shown) > LONG_TABLE:
             D.add(f"\\begin{{longtable}}{{{spec}}}")
             D.add(f"\\caption{{{caption}}}\\label{{tab:{_label(tid)}}}\\\\", tid, "description, conditions")
-            D.add("\\toprule\n" + " & ".join(head) + " \\\\\n\\midrule\n\\endhead")
+            D.add("\\toprule\n" + "\n".join(head) + "\n\\midrule\n\\endhead")
             D.add("\n".join(body), tid, "rows")
             D.add("\\bottomrule\n\\end{longtable}")
         else:
-            D.add("\\begin{table}[htbp]\n\\centering\\small")
+            env = "sidewaystable" if wide else "table"
+            D.add(f"\\begin{{{env}}}[htbp]\n\\centering\\small")
             D.add(f"\\caption{{{caption}}}\\label{{tab:{_label(tid)}}}", tid, "description, conditions")
-            # shrunk to the width of the text when it is wider, never enlarged
+            # shrunk to the width of the text (of the turned page) only when it is still wider, never enlarged
             D.add("\\resizebox{\\ifdim\\width>\\linewidth\\linewidth\\else\\width\\fi}{!}{%")
-            D.add(f"\\begin{{tabular}}{{{spec}}}\n\\toprule\n" + " & ".join(head) + " \\\\\n\\midrule")
+            D.add(f"\\begin{{tabular}}{{{spec}}}\n\\toprule\n" + "\n".join(head) + "\n\\midrule")
             D.add("\n".join(body), tid, "rows")
             D.add("\\bottomrule\n\\end{tabular}}")
-            D.add("\\end{table}")
+            D.add(f"\\end{{{env}}}")
         self.csv(e, t, tid)
 
     def csv(self, e, t, tid):
@@ -1092,7 +1528,7 @@ class _Paper:
     def figure(self, aid):
         """A figure where a claim first shows it, as figures/figure-<n>; "Figure~\\ref{…}"."""
         D = self.D
-        ref = f"Figure~\\ref{{fig:{_label(aid)}}}"
+        ref = f"fig:{_label(aid)}"
         if aid in self.figure_name:
             return ref
         a = self.arts[aid]
@@ -1104,6 +1540,7 @@ class _Paper:
             name = f"figures/figure-{n}{path.suffix.lower()}"
             self.files[name] = path.read_bytes()
             self.figure_name[aid] = name
+            self.figure_number[aid] = n
             D.add(f"\\begin{{figure}}[htbp]\n\\centering\n\\includegraphics[width=\\linewidth]{{{name}}}", aid,
                   "uri")
         else:
@@ -1123,10 +1560,14 @@ class _Paper:
                         f"{self.number.get(c, c)}: {self.claim_name(self.claims[c]) or c}" for c in principal)]))
         D.blank()
         lims = [x for x in self.P.limitations if x.get("category") != "deviation"]
+        deviations = [x for x in self.P.limitations if x.get("category") == "deviation"]
         D.add("\\subsection{Limitations}")
         if lims:
             D.add(" ".join(self.t(x.get("statement")).rstrip(".") + "." for x in lims),
                   ",".join(x["id"] for x in lims), "statement")
+        if deviations:
+            D.add("Where the work departed from its plans is listed in the supplement.",
+                  ",".join(x["id"] for x in deviations), "category")
         else:
             D.add(D.gap("the limitations of the work: the claimset records none"))
         D.blank()
@@ -1304,6 +1745,7 @@ class _Paper:
         D = self.D
         bib = self.references()
         self.D.refer = self.xref
+        self.D.cite_author = self.author_year
         self.title()
         D.add("\\begin{document}")
         D.add("\\maketitle")
@@ -1325,14 +1767,16 @@ class _Paper:
         shift = len(head)
         lines = head + D.lines
         trace = [(a + shift, b + shift, o, f) for a, b, o, f in D.trace]
-        gaps = [(n + shift, w, m) for n, w, m in D.gaps]
+        gaps = [(n + shift, w, m, a) for n, w, m, a in D.gaps]
         return "\n".join(lines) + "\n", trace, gaps
 
     # ----- the supplement: the claimset as a record -----
     def supplement(self):
         self.mode = "supplement"
         D = self.D = _Draft()
+        D.long_display = LONG_DISPLAY_IN_LIST
         D.refer = self.xref
+        D.cite_author = self.author_year
         D.add(f"\\title{{Supplement to: {D.text(self.p.get('title') or '')}}}", "paper", "title")
         D.add("\\author{" + "\n\\and\n".join(D.esc(c.get("name") or "") for c in self.byline()) + "}",
               "contributors", "name")
@@ -1345,7 +1789,16 @@ class _Paper:
               f"rests on and what limits it; then every evidence object, limitation and artefact. The claimset is at "
               f"\\url{{{self.url}}}.")
         D.blank()
+        D.add(RECORD_KEY + f" Each resolves in the claimset at \\url{{{self.base}/p/{self.key}/record}}.")
+        D.blank()
         D.add("\\section{Claims}")
+        foundations = [e.get("foundation") for e in self.evidence.values()
+                       if _dicts(e.get("steps")) and isinstance(e.get("foundation"), str)]
+        self.one_foundation = max(set(foundations), key=foundations.count) if len(foundations) > 1 else None
+        if self.one_foundation:                 # the foundation most proofs share, said once
+            other = len(set(foundations)) > 1
+            D.add(f"Every proof below is in {D.esc(self.one_foundation)}"
+                  + (", unless it says otherwise." if other else "."), "evidence", "foundation")
         for cid in self.view.shown:
             self.record_claim(self.claims[cid])
         D.blank()
@@ -1365,9 +1818,11 @@ class _Paper:
         name = self.claim_name(c)
         where = f" ({self.in_paper(cid)} in the paper)" if cid in self.env and self.in_paper(cid) else ""
         D.blank()
-        D.add(f"\\paragraph{{Claim {D.esc(cid)}{where}{': ' + D.esc(name) if name else ''}.}}\\label{{claim:{cid}}}",
+        D.add(f"\\paragraph{{Claim {D.esc(cid)}{where}{': ' + D.text(name) if name else ''}.}}\\label{{claim:{cid}}}",
               cid, "name")
-        D.add(self.statement(c.get("statement")), cid, "statement")
+        # every statement set alike, a display among them: in italics, as a quotation
+        D.add("\\begin{quote}\\itshape\n" + self.statement(c.get("statement"), emph=False) + "\n\\end{quote}",
+              cid, "statement")
         scope = c.get("scope") if isinstance(c.get("scope"), dict) else {}
         conds = _strs(scope.get("conditions"))
         if conds:
@@ -1399,14 +1854,16 @@ class _Paper:
                 D.add("Its proof is " + (f"in {self.artefact_ref(where)}" if where in self.arts else "in the source")
                       + ".", e["id"], "proof_artefact")
                 return
-            lead = f" (in {D.esc(e['foundation'])})" if isinstance(e.get("foundation"), str) else ""
-            D.add(f"\\begin{{proof}}[Proof{lead}]", e["id"], "foundation")
-            D.add("\\leavevmode\n\\begin{enumerate}")
+            own = (isinstance(e.get("foundation"), str) and e["foundation"] != self.one_foundation)
+            # a header cannot break across lines: a foundation of its own is a sentence in the proof
+            D.add("\\begin{proof}" + (f" In {D.esc(e['foundation'])}." if own else ""), e["id"], "foundation")
+            D.add("\\leavevmode\n\\begin{enumerate}" if not own else "\\begin{enumerate}")
             for st in steps:
                 s = st.get("statement", "")
                 shown = (D.math(s.strip(), display=True) if pageview.bare_formula(s) else self.t(s))
                 by = [b for b in _strs(st.get("by")) if b in self.claims or b in self.defs]
-                tail = f" (by {_list([self.xref(b) if b in self.claims else D.esc(b) for b in by])})" if by else ""
+                tail = (f" (by {_list([self.xref(b) if b in self.claims else self.def_link(b) for b in by])})"
+                        if by else "")
                 D.add(f"\\item {shown}{tail}", e["id"], f"steps.{st.get('id', '')}")
             D.add("\\end{enumerate}")
             D.add("\\end{proof}")
@@ -1424,7 +1881,7 @@ class _Paper:
                 rows = [x.split(".")[2] for x in cited if x.startswith(tid + ".") and x.count(".") == 2]
                 where = (f"\\texttt{{tables/{D.esc(tid)}.csv}}" if _dicts(t.get("rows"))
                          else self.artefact_ref(t.get("rows_file")) if t.get("rows_file") in self.arts else "a file")
-                line += f" Table {D.esc(tid)}" + (f", rows {D.esc(', '.join(rows))}" if rows else "") + f", in {where}."
+                line += f" Table {D.esc(tid)}" + (f", {self.rows_said(t, rows)}" if rows else "") + f", in {where}."
             D.add(line, e["id"], "estimate, results")
         elif kind == "argument":
             w = self.warrants.get(sp.get("warrant"))
@@ -1436,9 +1893,38 @@ class _Paper:
         elif kind == "cited":
             ref = sp.get("reference")
             where = self.cite(ref, sp.get("locator"), text=True) if ref in self.bib else self.source(sp)
-            D.add(f"It is a result of {where}.", cid, "support")
+            D.add(f"It rests on {where}.", cid, "support")           # cited support: what the claim uses
         elif kind in ("consensus", "expert_judgement", "demonstration"):
             self.plain_support(c, sp)
+
+    def rows_said(self, t, rows):
+        """The rows of a table a claim cites, as a reader can take them in: all of them; ranges of row IDs
+        (`rows r1-r96`); or, for a table printed here, the rows' labels."""
+        inline = _dicts(t.get("rows"))
+        n = len(inline) if inline else t.get("n_rows") if isinstance(t.get("n_rows"), int) else None
+        every = [r.get("id") for r in inline] if inline else [f"r{i}" for i in range(1, (n or 0) + 1)]
+        if n and set(rows) == set(every):
+            return "all rows"
+        if inline and len(rows) <= 12:
+            by_id = {r.get("id"): r for r in inline}
+            labels = [" / ".join(self.term(x) for x in by_id[r].get("label") or []) for r in rows if r in by_id]
+            if labels and all(labels):
+                return "the rows for " + _list(labels)
+        nums = sorted(int(r[1:]) for r in rows if re.fullmatch(r"r\d+", r))
+        if len(nums) == len(rows):
+            runs, start = [], None
+            for i, k in enumerate(nums):
+                if start is None:
+                    start = k
+                if i + 1 == len(nums) or nums[i + 1] != k + 1:
+                    runs.append(f"r{start}" if start == k else f"r{start}--r{k}")
+                    start = None
+            return "rows " + ", ".join(runs)
+        return "rows " + self.D.esc(", ".join(rows))
+
+    def def_link(self, did):
+        """A definition named in a proof step of the supplement: linked to its entry."""
+        return f"\\hyperref[def:{_label(did)}]{{{self.D.esc(did)}}}" if did in self.defs else self.D.esc(did)
 
     def artefact_ref(self, aid):
         a = self.arts.get(aid) or {}
@@ -1472,31 +1958,58 @@ class _Paper:
             sym = f" ({self.t(d['symbol'])})" if isinstance(d.get("symbol"), str) and d["symbol"].strip() else ""
             src = self.source(d.get("source")) if d.get("source") else ""
             where = f" {self.number[d['id']]} in the paper." if d["id"] in self.number else ""
-            D.add(f"\\item[{{{D.esc(d['id'])}: {self.t(d.get('term') or d['id'])}}}]{sym} {self.t(d.get('definition'))}"
+            D.add(f"\\item[{{{D.esc(d['id'])}: {self.t(d.get('term') or d['id'])}}}]\\phantomsection"
+                  f"\\label{{def:{_label(d['id'])}}}{sym} {self.t(d.get('definition'))}"
                   + (f" {src}" if src else "") + where, d["id"], "term, symbol, definition, source")
         D.add("\\end{description}")
         D.blank()
 
     def record_evidence(self):
+        """Every evidence object, in order. Objects that share a method (the same description but for a parenthesis
+        naming their run or file) are said once, each with what sets it apart."""
         D = self.D
         if not self.evidence:
             return
         D.add("\\section{Evidence}")
+        groups, order = {}, []
         for e in self.evidence.values():
+            desc = e.get("description") if isinstance(e.get("description"), str) else ""
+            key = (" ".join(PARENTHESIS.sub("", desc).split()), json_key(sorted(_strs(e.get("artefacts")))),
+                   e.get("profile")) if desc.strip() else (e["id"],)        # no method written: nothing to share
+            if key not in groups:
+                groups[key] = []
+                order.append(key)
+            groups[key].append(e)
+        for key in order:
+            es = groups[key]
+            e = es[0]
             facts = []
-            for key in ("profile", "design", "data_origin", "analytic_approach", "sampling"):
-                if isinstance(e.get(key), str) and e[key] != "other":
-                    facts.append(_words(e[key]))
-            if e.get("n") is not None:
-                facts.append(f"n = {number(e['n'])}" if isinstance(e["n"], int) else f"n {e['n']}")
-            line = (f"\\paragraph{{Evidence {D.esc(e['id'])}.}}\\label{{ev:{_label(e['id'])}}} "
-                    f"{self.t(e.get('description'))}")
+            for k in ("profile", "design", "data_origin", "analytic_approach", "sampling"):
+                if isinstance(e.get(k), str) and e[k] != "other":
+                    facts.append(_words(e[k]))
+            if len(es) == 1 or len(key) == 1:
+                if e.get("n") is not None:
+                    facts.append(f"n = {number(e['n'])}" if isinstance(e["n"], int) else f"n {e['n']}")
+                head = f"Evidence {D.esc(e['id'])}"
+                labels = f"\\label{{ev:{_label(e['id'])}}}"
+                text = self.t(e.get("description"))
+            else:
+                by_own = {}                     # the objects that share what sets them apart, said together
+                for x in es:
+                    own = PARENTHESIS.findall(x.get("description") or "")
+                    by_own.setdefault(own[0].strip() if own else "", []).append(x["id"])
+                which = [_list([D.esc(i) for i in ids_]) + (f" {self.t(own)}" if own else "")
+                         for own, ids_ in by_own.items()]
+                head = "Evidence " + _list([D.esc(x["id"]) for x in es])
+                labels = "".join(f"\\phantomsection\\label{{ev:{_label(x['id'])}}}" for x in es)
+                text = self.t(key[0]) + " Each: " + "; ".join(which) + "."
+            line = f"\\paragraph{{{head}.}}{labels} {text}"
             if facts:
                 line += " (" + D.esc("; ".join(facts)) + ")."
             arts = [a for a in _strs(e.get("artefacts")) if a in self.arts]
             if arts:
-                line += f" Its artefacts: {_list([self.artefact_ref(a) for a in arts])}."
-            D.add(line, e["id"], "description, design, n, artefacts")
+                line += f" Artefacts: {_list([self.artefact_ref(a) for a in arts])}."
+            D.add(line, ",".join(x["id"] for x in es), "description, design, n, artefacts")
         D.blank()
 
     def record_limitations(self):
@@ -1525,10 +2038,16 @@ class _Paper:
         D.add("\\section{Artefacts}")
         D.add("\\begin{itemize}")
         for a in arts:
-            desc = f" {self.t(a['description'])}" if isinstance(a.get("description"), str) else ""
+            desc = self.t(a["description"]).strip() if isinstance(a.get("description"), str) else ""
+            if desc and not desc.endswith((".", "?", "!")):
+                desc += "."
+            shown = ""
+            if self.figure_name.get(a["id"]):
+                shown = (f" Shown in the paper as Figure~{self.figure_number[a['id']]}, "
+                         f"\\texttt{{{D.esc(self.figure_name[a['id']])}}}.")
             lic = f" Licence: {D.esc(a['licence'])}." if a.get("licence") else ""
-            D.add(f"\\item\\label{{art:{_label(a['id'])}}} {self.artefact_ref(a['id'])}.{desc}{lic}", a["id"],
-                  "kind, uri, description, licence")
+            D.add(f"\\item\\label{{art:{_label(a['id'])}}} {self.artefact_ref(a['id'])}. {desc}{shown}{lic}".rstrip(),
+                  a["id"], "kind, uri, description, licence")
         D.add("\\end{itemize}")
         D.blank()
 
@@ -1548,8 +2067,10 @@ Write each, then delete its marker. Nothing else needs to change for the draft t
     pdflatex paper
     pdflatex paper
 
-and the same for `supplement`, or `latexmk -pdf paper supplement`. A character outside the Latin script is
-printed by pdflatex as [U+…]; compile with `lualatex` instead to print it.
+and the same for `supplement`, or `latexmk -pdf paper supplement`. The drafts use these packages, all in TeX Live
+and on Overleaf: amsmath, amsthm, mathtools, natbib, hyperref, xurl, booktabs, longtable, dcolumn (numbers aligned
+on the decimal point), rotating (wide tables turned), graphicx, xcolor and enumitem. A character outside the Latin
+script is printed by pdflatex as [U+…]; compile with `lualatex` instead to print it.
 
 ## Files
 
@@ -1564,7 +2085,9 @@ printed by pdflatex as [U+…]; compile with `lualatex` instead to print it.
 - `figures/`: the figures, numbered in the order the paper shows them.
 - `traceability.csv`: which lines of `paper.tex` and `supplement.tex` come from which object and field of the
   claimset.
-- `GAPS.md`: what is left for you to write, each with what the claimset gives towards it.
+- `GAPS.md`: what is left for you to write, each with what the claimset gives towards it and the anchor that
+  ends its line in `paper.tex` (`% GAP: earlier-work`); the references to complete; what the converter reports
+  and does not change.
 
 ## Keep the link to the claimset
 
@@ -1575,13 +2098,21 @@ template keeps. A double-blind journal will ask you to remove all three for revi
 """
 
 
-def gaps_md(global_id, gaps):
-    rows = "\n".join(f"| {n} | {w} |" for n, w, _m in gaps)
-    given = [f"### Line {n}: {w}\n\n" + "\n".join(f"- {x}" for x in m) + "\n" for n, w, m in gaps if m]
+def gaps_md(global_id, gaps, references=(), reported=()):
+    """GAPS.md: each gap of paper.tex by its line and its anchor (`% GAP: <anchor>` ends the line, and stays when
+    lines move), with what the claimset gives towards it; the references to complete; what the converter reports
+    and does not change."""
+    rows = "\n".join(f"| {n} | `{a}` | {w} |" for n, w, _m, a in gaps)
+    given = [f"### `{a}` (line {n}): {w}\n\n" + "\n".join(f"- {x}" for x in m) + "\n" for n, w, m, a in gaps if m]
+    refs = "\n".join(f"- `{key}` ({rid}): {what}" for key, rid, what in references)
+    notes = "\n".join(f"- {x}" for x in reported)
     return (f"# What is left to write: {global_id}\n\n"
-            "Each line of `paper.tex` below holds a `\\gap{…}`: write what it asks for, then delete the marker.\n\n"
-            f"| Line | What |\n|---|---|\n{rows}\n"
-            + ("\n## What the claimset gives towards them\n\n" + "\n".join(given) if given else ""))
+            "Each line of `paper.tex` below holds a `\\gap{…}` and ends with its anchor, `% GAP: <anchor>`: write "
+            "what it asks for, then delete the marker.\n\n"
+            f"| Line | Anchor | What |\n|---|---|---|\n{rows}\n"
+            + ("\n## What the claimset gives towards them\n\n" + "\n".join(given) if given else "")
+            + (f"\n## References to complete (`references.bib`)\n\n{refs}\n" if refs else "")
+            + (f"\n## Reported, not changed\n\n{notes}\n" if notes else ""))
 
 
 #: Why a published claimset has no LaTeX draft (design §4.6): {reason: (in a few words, in full)}.
@@ -1626,10 +2157,12 @@ def build(doc, base_url, references=None, figure_file=None):
     w.writerow(["file", "first_line", "last_line", "object", "field"])
     w.writerows(("paper.tex", *row) for row in trace)
     w.writerows(("supplement.tex", *row) for row in supplement_trace)
+    w.writerows(("references.bib", "", "", rid, f"key {key}") for rid, key in paper.bib_lines)
     files = {"paper.tex": tex.encode("utf-8"), "supplement.tex": supplement.encode("utf-8"),
              "references.bib": bib.encode("utf-8"),
              "traceability.csv": out.getvalue().encode("utf-8"),
-             "GAPS.md": gaps_md(paper.global_id, gaps).encode("utf-8"), **paper.files}
+             "GAPS.md": gaps_md(paper.global_id, gaps, paper.bib_gaps, paper.reported).encode("utf-8"),
+             **paper.files}
     names = sorted(files) + ["README.md"]
     files["README.md"] = readme(paper.global_id, paper.url, names).encode("utf-8")
     try:

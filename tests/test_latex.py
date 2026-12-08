@@ -80,7 +80,7 @@ def test_each_line_says_where_it_comes_from():
     _, f, _ = files(published())
     lines = f["paper.tex"].split("\n")
     rows = list(csv.DictReader(io.StringIO(f["traceability.csv"])))
-    assert {r["file"] for r in rows} == {"paper.tex", "supplement.tex"}
+    assert {r["file"] for r in rows} == {"paper.tex", "supplement.tex", "references.bib"}
     statement = [r for r in rows if r["file"] == "paper.tex" and r["object"] == "C2" and r["field"] == "statement"]
     assert statement
     text = "\n".join(lines[int(statement[0]["first_line"]) - 1:int(statement[0]["last_line"])])
@@ -332,10 +332,10 @@ def test_the_paper_names_no_id_of_the_record():
     prose = re.sub(r"\\(label|ref|hyperref|citep|citet)(\[[^]]*\])?\{[^}]*\}", "", tex)
     for word in ("Claim C", "Claim~C", "Evidence E", "RN1", "PL1", "run RN6", "(hypothesis"):
         assert word not in prose, word
-    assert "\\paragraph{Design.} Benchmark of method M" in tex                                # the lab's words gone
+    assert "\\paragraph{Design of the study.} Benchmark of method M" in tex                   # the lab's words gone
     sup = f["supplement.tex"]
     assert "\\paragraph{Claim C4 (Theorem 1 in the paper): The mean is linear" in sup          # the record keeps them
-    assert "\\paragraph{Evidence E4.}" in sup and "Proof (in probability)" in sup
+    assert "\\paragraph{Evidence E4.}" in sup and "Every proof below is in probability." in sup
 
 
 def test_numerical_checks_are_said_once_in_the_appendix():
@@ -372,16 +372,16 @@ def test_earlier_work_is_a_literature_review():
     _, f, _ = files(theorems())
     tex = f["paper.tex"]
     work = tex[tex.index("\\subsection{Earlier work}"):tex.index("\\section{Theory}")]
-    assert "Smith (2001) defines the mean for every distribution with a finite first moment \\citep{B1}." in work
+    assert "Smith (2001) defines the mean for every distribution with a finite first moment \\citep{b1}." in work
     assert work.count("Smith (2001) defines the mean") == 1                                   # the note once
     assert "extend" not in work and "\\ref{" not in work                                     # no claim of the paper
-    assert "B1: The mean is linear (in [0, 1] too) (extends); Skill (extends)" in f["GAPS.md"]
+    assert "b1: The mean is linear (in [0, 1] too) (extends); Skill (extends)" in f["GAPS.md"]
 
 
 def test_each_gap_comes_with_what_the_claimset_gives():
     _, f, _ = files(theorems())
     gaps = f["GAPS.md"]
     assert "## What the claimset gives towards them" in gaps
-    assert "B1: The mean is linear" in gaps                                                   # for the earlier work
+    assert "b1: The mean is linear" in gaps                                                   # for the earlier work
     assert "Theorem 1: The mean is linear" in gaps                                            # for the discussion
     assert "a sentence leading into this section (Theory)" in gaps
