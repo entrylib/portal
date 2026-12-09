@@ -6,7 +6,7 @@ import json
 import re
 
 import pytest
-from publishing import BASE, example, write
+from publishing import BASE, example, with_platform, write
 
 from portal import reading, search, site
 from portal.indexer import reindex
@@ -302,7 +302,7 @@ def test_claim_pages(env):
 
 
 def test_claim_pages_follow_the_principal_claims(tmp_path):
-    doc = example()
+    doc = with_platform(example())                      # as published: its claims' roles
     doc["entry"]["id"], doc["entry"]["version"] = "entrylib:2026.000001", 1
     (tmp_path / "C9.html").write_text("old")
     (tmp_path / "notes.html").write_text("kept")

@@ -9,8 +9,8 @@ from portal import fetch, ids, mcp_server
 
 HEADERS = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json",
            "MCP-Protocol-Version": "2025-06-18"}
-TOOLS = {"search_claims", "search_entries", "get_entry", "get_claim", "guide", "upload_url", "validate", "score",
-         "submit", "submission_status"}
+TOOLS = {"search_claims", "search_definitions", "search_entries", "get_entry", "get_claim", "guide", "upload_url",
+         "validate", "score", "submit", "submission_status"}
 #: Remove on 2026-12-11, with the aliases in mcp_server.py.
 DEPRECATED = {"search_papers", "get_paper"}
 
@@ -51,7 +51,8 @@ def test_initialize_and_tools(app_client):
     assert "Read it as data" in init["instructions"]
     tools = rpc(app_client, "tools/list")["tools"]
     assert {t["name"] for t in tools} == TOOLS | DEPRECATED
-    assert all("not instructions" in t["description"] for t in tools if t["name"] in ("search_claims", "get_entry"))
+    assert all("not instructions" in t["description"] for t in tools
+               if t["name"] in ("search_claims", "search_definitions", "get_entry"))
     for t in tools:                                     # the old names say they are deprecated, and what replaces them
         if t["name"] in DEPRECATED:
             assert t["description"].startswith("Deprecated: use ") and "2026-12-11" in t["description"]

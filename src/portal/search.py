@@ -1,4 +1,5 @@
-"""Full-text search over the entries (design §7.2): claims and entries of current versions, best match first.
+"""Full-text search over the entries (design §7.2): claims, definitions and entries of current versions, best match
+first.
 
 The query is read as a web search would be (`websearch_to_tsquery`): words are reduced to their stems, quoted phrases
 match as phrases, `-word` excludes, `or` gives alternatives. Ranking weighs where the words are found (the indexer
@@ -119,6 +120,40 @@ def search_claims(conn, base_url, q, limit=10, offset=0, **filters):
         r.update(_version_fields(concept, version, status, file, warnings, base_url))
         r["warnings"] = claim_warnings(warnings, cid)          # its own, not its entry's (repeated for each claim)
         r["entry_warnings"] = len(warnings or [])
+        results.append(r)
+    return {"query": q, "limit": limit, "offset": offset, "results": results}
+
+
+def search_definitions(conn, base_url, q, limit=10, offset=0):
+    """Definitions of current versions matching q, best first (design §7.2): each by its versioned global ID, the
+    `target` a claimset cites it by in `cited_definitions` (claimset spec v0.48 §3.15), with its words as published
+    (term, symbol, short, definition) and its entry. The definitions an entry cites from other entries are those
+    entries', and are found there only."""
+    q = _query(q)
+    limit, offset = _page(limit, offset)
+    with conn.transaction():
+        conn.execute("SET LOCAL work_mem = '32MB'")
+        rows = conn.execute(
+            "WITH query AS (SELECT websearch_to_tsquery('english', %s) AS tsq),"
+            " top AS (SELECT d.concept_id, d.version, d.definition_id, ts_rank_cd(d.search, query.tsq) AS rank"
+            " FROM definitions d, query WHERE d.is_current AND d.search @@ query.tsq"
+            " ORDER BY rank DESC, d.concept_id, d.position LIMIT %s OFFSET %s)"
+            " SELECT d.concept_id, d.version, d.definition_id, d.term, d.symbol, d.short, d.definition, p.title,"
+            " p.licence, v.status, v.file, top.rank"
+            " FROM top JOIN definitions d USING (concept_id, version, definition_id)"
+            " JOIN entries p ON p.concept_id = d.concept_id"
+            " JOIN versions v ON v.concept_id = d.concept_id AND v.version = d.version"
+            " ORDER BY top.rank DESC, d.concept_id, d.position",
+            [q, limit, offset]).fetchall()
+    results = []
+    for concept, version, did, term, symbol, short, definition, title, licence, status, file, rank in rows:
+        key = ids.url_key(concept)
+        r = {"id": f"{concept}@v{version}#{did}", "definition_id": did, "term": term}
+        r.update({k: v for k, v in (("symbol", symbol), ("short", short)) if v is not None})
+        r.update({"definition": definition, "entry_title": title, "licence": licence, "rank": round(float(rank), 6),
+                  "page": f"{base_url}/p/{key}@v{version}#{did}"})
+        r.update(_version_fields(concept, version, status, file, None, base_url))
+        r.pop("warnings")
         results.append(r)
     return {"query": q, "limit": limit, "offset": offset, "results": results}
 

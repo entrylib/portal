@@ -21,9 +21,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from claimset.pages import FORMAT
-from claimset.validate import entry_of, is_relative_uri, standalone_problems, study_of, validate_path
+from claimset.validate import SCHEMA_VERSION_RE, entry_of, is_relative_uri, standalone_problems, study_of, validate_path
 
-from . import limits, source
+from . import MIN_SUBMISSION_VERSION, cited, limits, source
 from .indexer import title_key
 from .publish import load_submission, proposed_subfield
 from .screening import SCREENING_VERSION, screen
@@ -101,10 +101,37 @@ ROUTES = ("EntryLib takes the package as the request body (POST /api/submissions
           "it on the consent page")
 
 
-def check(path, alone=True):
+def version_problem(path):
+    """Why a submission must be refused for the version of the Claimset specification it is written in, or None:
+    EntryLib takes submissions, first versions and corrections alike, in version MIN_SUBMISSION_VERSION or later
+    (design §4.2; decided 8 December 2026). Published entries stay valid in theirs."""
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            doc, _ = load_submission(path, tmp)
+    except (OSError, ValueError, IndexError, zipfile.BadZipFile):
+        return None                                     # unreadable: the validator says so
+    version = doc.get("schema_version") if isinstance(doc, dict) else None
+    if not isinstance(version, str) or not SCHEMA_VERSION_RE.match(version):
+        return None                                     # none, or not a version: the validator says so
+    if _parts(version) >= _parts(MIN_SUBMISSION_VERSION):
+        return None
+    return {"rule": "version", "where": "schema_version",
+            "message": f"this claimset is written in version {version} of the Claimset specification; EntryLib takes "
+                       f"submissions and corrections in version {MIN_SUBMISSION_VERSION} or later (published entries "
+                       f"stay valid in theirs). Upgrade claimset (pip install -U claimset), run `claimset migrate "
+                       f"<file>`, do what it lists, then validate and submit again"}
+
+
+def _parts(version):
+    return tuple(int(x) for x in version.split("."))
+
+
+def check(path, alone=True, conn=None, current=True):
     """The synchronous checks of a submission at `path` (a package zip or folder, or a claimset file). `alone=False`
     leaves out rule 70 for a claimset file sent without its package, whose package comes with the guarantor's consent
-    (design §4.4)."""
+    (design §4.4). With `conn`, the claims and definitions of entries it cites are checked against what EntryLib
+    publishes (cited.problems; design §4.2). `current=False` leaves out the version check (version_problem), for the
+    package of a submission already taken."""
     try:
         rep = validate_path(str(path))
     except (OSError, ValueError, zipfile.BadZipFile) as exc:
@@ -113,6 +140,9 @@ def check(path, alone=True):
         return Check([{"rule": "read", "where": "", "message": "cannot read the submission: not a claimset file "
                                                                "(JSON) or a package (BagIt zip)"}], [])
     errors, warnings = _items(rep.errors), _items(rep.warnings)
+    old = version_problem(path) if current else None
+    if old:
+        errors.insert(0, old)
     if alone and Path(path).is_file() and not zipfile.is_zipfile(path):   # alone, it carries no files (rule 70)
         try:
             errors += [dict(e, message=f"{e['message']}. {ROUTES}")
@@ -125,6 +155,8 @@ def check(path, alone=True):
             doc, _ = load_submission(path, tmp)
         errors += screen(doc)
         errors += subfield_problems(doc)
+        if conn is not None:
+            errors += cited.problems(conn, doc)
     return Check(errors, warnings, dict(rep.computed or {}), doc)
 
 
@@ -251,13 +283,15 @@ def receive(conn, upload, *, submissions_dir, base_url, client_ip=None, now=None
             raise SubmissionError(f"this address already has {n} submissions waiting for consent; wait until they "
                                   f"are confirmed or expire", status=429)
     alone = Path(upload).is_file() and not zipfile.is_zipfile(upload)
-    result = check(upload, alone=not (package_with_consent and alone))
+    result = check(upload, alone=not (package_with_consent and alone), conn=conn)
     if not result.ok:
         raise SubmissionError(f"the submission is not valid: {len(result.errors)} error(s)", errors=result.errors,
                               warnings=result.warnings)
     doc = result.doc
     study, entry = study_of(doc), entry_of(doc)
-    if study.get("origin") == "converted":
+    # converted: `origin` says so up to claimset v0.47; from v0.48 the platform assigns it, and a claimset is converted
+    # exactly when it gives converted_from (claimset spec §3.1), which files of every version give when converted
+    if study.get("origin") == "converted" or study.get("converted_from") is not None:
         raise SubmissionError("converted claimsets are published by EntryLib's conversion service, which answers for "
                               "them as conversion guarantor; this API takes native claimsets, submitted by their "
                               "guarantor")

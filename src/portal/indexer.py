@@ -41,7 +41,7 @@ from claimset.revision import doc_hash
 from claimset.validate import entry_of, study_of
 from psycopg.types.json import Jsonb
 
-from . import areas, chrome, crossref, history, ids, labrecord, notices, reading, scores, site, source, specs
+from . import areas, chrome, cited, crossref, history, ids, labrecord, notices, reading, scores, site, source, specs
 
 log = logging.getLogger(__name__)
 
@@ -56,12 +56,15 @@ def _is_assumption(claim):
 
 
 MARKED_TERM = re.compile(r"\[\[(D\d+):")
-TERM_MARKUP = re.compile(r"\[\[D\d+:([^\]]*)\]\]")
+#: A term marker: a definition of the file (`[[D3:term]]`) or one an entry publishes, cited by its target without the
+#: prefix (`[[2026.000013@v6#D5:weight]]`, claimset v0.48 §3.15).
+TERM_MARKUP = re.compile(r"\[\[(?:\d{4}\.\d{6,}@v[1-9]\d*#)?D\d+:([^\]]*)\]\]")
 
 
 def plain(statement):
     """A statement as words, without its term markup: '[[D3:seasonal naive method]]' becomes 'seasonal naive
-    method', so search finds the words and not the IDs."""
+    method', and a cited definition's '[[2026.000013@v6#D5:weight]]' 'weight', so search finds the words and not the
+    IDs."""
     return TERM_MARKUP.sub(r"\1", statement or "")
 
 
@@ -91,15 +94,16 @@ def _strings(x):
 def claim_text(claim, defs):
     """The text a claim is also found by (weight B): the terms of the definitions its statement and `about` cite,
     and its scope."""
-    cited = MARKED_TERM.findall(claim.get("statement") or "")
-    cited += [v for v in _strings(claim.get("about")) if v in defs]
-    terms = [defs[d].get("term", "") for d in dict.fromkeys(cited) if d in defs]
+    named = MARKED_TERM.findall(claim.get("statement") or "")
+    named += [v for v in _strings(claim.get("about")) if v in defs]
+    terms = [defs[d].get("term", "") for d in dict.fromkeys(named) if d in defs]
     return " ".join(terms + _strings(claim.get("scope")))
 
 
 def entry_texts(doc):
     """The weighted texts an entry is found by: title (A); keywords and principal claims (B); every claim and
-    definition (C)."""
+    definition (C). The claims and definitions it cites from other entries (claimset v0.48, `cited_claims` and
+    `cited_definitions`) are those entries', and are not among them."""
     study = study_of(doc)
     claims = {c.get("id"): c for c in doc.get("claims") or [] if isinstance(c, dict)}
     keywords = (study.get("classification") or {}).get("keywords") or study.get("keywords") or []
@@ -108,6 +112,11 @@ def entry_texts(doc):
     rest += [f"{d.get('term', '')} {d.get('definition', '')}"
              for d in doc.get("definitions") or [] if isinstance(d, dict)]
     return study.get("title", ""), " ".join(_strings(keywords) + principal), " ".join(rest)
+
+
+def _text(value):
+    """A text field as the index holds it: the string, or None."""
+    return value if isinstance(value, str) else None
 
 
 def _validation(registry, folder, n):
@@ -120,7 +129,8 @@ def _validation(registry, folder, n):
 def index_version(conn, registry, folder, n, published_dir, base_url, static=True):
     """Index version n of the claimset in `folder`: database rows and static files. Idempotent. `static=False` leaves
     the files to the caller, which writes them once for the folder (`write_static`) after its last version: the
-    files of a claimset are those of all its versions, so writing them at each version repeats the work."""
+    files of a claimset are those of all its versions, so writing them at each version repeats the work. With the
+    files, the pages of the entries that cite claims or definitions of this one are drawn again (redraw_citing)."""
     raw = registry.read(folder, n)
     doc = notices.overlay(raw, registry.notices(folder))   # retracted: as readers see it (notices.py)
     study, entry = study_of(doc), entry_of(doc)
@@ -160,12 +170,26 @@ def index_version(conn, registry, folder, n, published_dir, base_url, static=Tru
                   sorted({s.get("kind") for s in c.get("support") or [] if isinstance(s, dict) and s.get("kind")}),
                   i, plain(c.get("statement")), claim_text(c, defs), entry_c)
                  for i, c in enumerate(doc.get("claims") or []) if isinstance(c, dict)])
+            # its own definitions, for definition search (design §7.2); those it cites are other entries'
+            cur.executemany(
+                "INSERT INTO definitions (concept_id, version, definition_id, term, symbol, short, definition,"
+                " position, search) VALUES (%s, %s, %s, %s, %s, %s, %s, %s,"
+                " setweight(to_tsvector('english', %s), 'A') || setweight(to_tsvector('english', %s), 'B')"
+                " || setweight(to_tsvector('english', %s), 'C'))",
+                [(concept, n, d["id"], d.get("term") or "", _text(d.get("symbol")), _text(d.get("short")),
+                  _text(d.get("definition")) or "", i, d.get("term") or "",
+                  " ".join(x for x in (_text(d.get("short")), _text(d.get("symbol"))) if x),
+                  plain(_text(d.get("definition"))))
+                 for i, d in enumerate(doc.get("definitions") or [])
+                 if isinstance(d, dict) and isinstance(d.get("id"), str) and isinstance(d.get("term"), str)])
         domain, fld, sub = areas.area_of(doc)
         conn.execute("UPDATE entries SET domain = %s, field = %s, subfield = %s WHERE concept_id = %s"
                      " AND current_version = %s", (domain, fld, sub, concept, n))      # Read: 0018
         _store_scores(conn, concept, n, _stored_score(published_dir, key, n))
         conn.execute("UPDATE claims SET is_current = (version = (SELECT current_version FROM entries"
                      " WHERE concept_id = %s)) WHERE concept_id = %s", (concept, concept))   # search: 0016
+        conn.execute("UPDATE definitions SET is_current = (version = (SELECT current_version FROM entries"
+                     " WHERE concept_id = %s)) WHERE concept_id = %s", (concept, concept))   # search: 0020
         conn.execute("UPDATE entries SET source_doi = %s WHERE concept_id = %s AND current_version = %s",
                      (source.doi(doc), concept, n))
         conn.execute("UPDATE entries SET licence = %s, guarantors = %s, title_key = %s,"
@@ -176,6 +200,7 @@ def index_version(conn, registry, folder, n, published_dir, base_url, static=Tru
                       concept, n))
     if static:
         write_static(conn, registry, folder, published_dir, base_url)
+        redraw_citing(conn, registry, concept, published_dir, base_url)     # they mark the newer version
 
 
 #: Under the published directory: each claimset's digest of what its files were made from (design §7.1).
@@ -185,7 +210,8 @@ DIGESTS = ".rendered"
 def inputs_digest(conn, registry, folder, docs):
     """A hash of everything a claimset's files are made from (design §7.1): its registry files and publication times,
     the claimset package's and the site's fingerprints (with the rubric's version), and what its pages show of other
-    claimsets: the titles of those it cites. Scores are kept apart (_score)."""
+    claimsets: the titles of those it cites, and what is marked of those it cites claims and definitions from (a
+    newer version, a retraction: cited.info). Scores are kept apart (_score)."""
     h = hashlib.sha256(f"claimset {site.claimset_fingerprint()} site {site.fingerprint()}".encode())
     root = registry.path / folder
     for f in sorted(p for p in root.rglob("*") if p.is_file()):
@@ -196,6 +222,9 @@ def inputs_digest(conn, registry, folder, docs):
                       if isinstance(b, dict) and b.get("id_type") == "claimset" and isinstance(b.get("target"), str)})
     if targets:
         h.update(json.dumps(claimset_texts(conn, targets), sort_keys=True).encode())
+    named = sorted({t for d in docs.values() for t in cited.targets(d)})
+    if named:                       # what the pages mark of the entries it cites from: a newer version, a retraction
+        h.update(json.dumps(cited.info(conn, named), sort_keys=True).encode())
     return h.hexdigest()
 
 
@@ -379,13 +408,14 @@ def write_static(conn, registry, folder, published_dir, base_url, index=True, fo
     dois = [b.get("target") for d in docs.values() for b in d.get("references") or []
             if isinstance(b, dict) and b.get("id_type") == "doi"]
     written = crossref.texts(conn, dois)                 # asks Crossref about DOIs not seen before
-    cited = claimset_texts(conn, [b.get("target") for d in docs.values() for b in d.get("references") or []
-                                  if isinstance(b, dict) and b.get("id_type") == "claimset"])
+    titles = claimset_texts(conn, [b.get("target") for d in docs.values() for b in d.get("references") or []
+                                   if isinstance(b, dict) and b.get("id_type") == "claimset"])
     legacy = move_legacy_files(conn, docs, key, published_dir, base_url)
+    marks = cited.info(conn, sorted({t for d in docs.values() for t in cited.targets(d)}))
     site.write_claimset(published_dir, base_url, key, docs, listing, labs,
-                        ref_text=lambda b: (cited.get(b.get("target")) if b.get("id_type") == "claimset"
+                        ref_text=lambda b: (titles.get(b.get("target")) if b.get("id_type") == "claimset"
                                             else written.get(crossref.normalise(b.get("target")))), legacy=legacy,
-                        scores=scored)
+                        scores=scored, cited=marks)
     _write(digest_file, json.dumps({"content": digest, "chrome": chrome.fingerprint()}) + "\n")
     if index:
         write_index(conn, published_dir, base_url)
@@ -434,8 +464,21 @@ def apply_notices(conn, registry, folder, published_dir, base_url):
         for n in registry.versions(folder):
             index_version(conn, registry, folder, n, published_dir, base_url, static=False)
         write_static(conn, registry, folder, published_dir, base_url)
-        return
-    write_removed(conn, registry.notices(folder), published_dir, base_url)
+        concept = entry_of(registry.read(folder, registry.versions(folder)[0]))["id"]
+    else:
+        concept = (registry.notices(folder) or {}).get("id")
+        write_removed(conn, registry.notices(folder), published_dir, base_url)
+    if concept:
+        redraw_citing(conn, registry, concept, published_dir, base_url)
+
+
+def redraw_citing(conn, registry, concept, published_dir, base_url):
+    """Draw again the pages of the entries that cite claims or definitions of `concept`, after a new version of it was
+    published, or it was retracted or removed: they mark it (design §7.4, *Newer versions and retractions*). An
+    entry whose pages show nothing new is left as it is (write_static, force=False)."""
+    for folder in cited.citing(conn, concept):
+        if registry.versions(folder):
+            write_static(conn, registry, folder, published_dir, base_url, index=False, force=False)
 
 
 def write_removed(conn, notes, published_dir, base_url):
@@ -724,7 +767,7 @@ def publishing(conn):
 
 #: What fills the database index (index_version and what it calls): when it changes, the index is rebuilt.
 INDEXED_BY = ("index_version", "entry_texts", "claim_text", "plain", "title_key", "guarantor_ids", "_is_assumption",
-              "_store_scores", "_stored_score")
+              "_store_scores", "_stored_score", "_text")
 
 
 def index_fingerprint():

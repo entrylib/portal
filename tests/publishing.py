@@ -19,6 +19,13 @@ def example(name="submission-native.json"):
     return doc
 
 
+def with_platform(doc):
+    """The file as EntryLib publishes it: with the values the platform assigns (claimset v0.48: a claim's role,
+    planning, verifiability, …), which a submission does not write (claimset rule 24)."""
+    from claimset.validate import with_platform_values
+    return with_platform_values(doc)
+
+
 def fake_classifier(doc):
     return Classification("openalex:subfields/1803", ("openalex:T10001", "openalex:T10002"), "fake-classifier@1")
 

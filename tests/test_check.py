@@ -71,7 +71,7 @@ def lab_record(tmp_path):
     lab = Lab.create(tmp_path / "lab", "Test study")
     human = lab.append("actor", {"kind": "human", "name": "A. Researcher", "orcid": "0000-0000-0000-0000"},
                        by="AC1")["id"]
-    lab.append("question", {"text": "Does X help?"}, by=human)
+    lab.append("question", {"text": "Does X help?", "stage": "exploration"}, by=human)
     return lab.log_path.read_text(encoding="utf-8")
 
 
