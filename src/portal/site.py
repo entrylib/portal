@@ -1257,8 +1257,9 @@ SUPPORT_NOTE = (f"{score_html.NAME} (0–100) says how well a claim is backed by
 
 #: How much of a claim the home page's example shows (design §7.4, *Home page*): the box keeps its size.
 EXAMPLE_STATEMENT, EXAMPLE_LIMITATION, EXAMPLE_CHIPS = 150, 80, 3
-#: The plans Read lists claims by (read.PLANNING; read imports this module, so they are named here too).
-READ_PLANS = ("confirmatory", "planned_estimate", "exploratory")
+#: What Read lists claims by, a claim's level-1 tag (design §7.4, *Tags*; read.RESTS_ON), as the value of its filter.
+READ_TAGS = {"test": "test", "deviations": "test", "measurement": "measurement", "exploratory": "exploratory",
+             "proof": "proof", "argument": "argument"}
 
 
 def _example_entry(docs):
@@ -1328,21 +1329,6 @@ def _limits_of(doc, cid):
             and (x.get("id") in named or cid in (x.get("affects") or []))]
 
 
-#: What the tags of a claim mean, for the home page's pop-ups (writeup.SUPPORT_WORDS: the kind of support).
-SUPPORT_HELP = {
-    "proved": "A formal proof in the entry supports it: each step can be read and checked.",
-    "evidence": "Data or observations in the entry support it: results that lead to their tables, runs and files.",
-    "simulation": "A simulation in the entry supports it, with the code and settings it ran with.",
-    "demonstration": "A worked demonstration in the entry shows it.",
-    "argued": "A reasoned argument supports it, without data or a proof.",
-    "from earlier work": "It rests on published work that the entry cites.",
-    "established knowledge": "It states what the field already accepts.",
-    "judgement": "It rests on the expert judgement of the entry's authors.",
-}
-KEY_HELP = ("One of the findings the authors chose to highlight: what they would want a reader to see first. The entry "
-            "marks it where it stands.")
-
-
 def _help(hid, title, body, link=None):
     """A tag's explanation: its pop-up (page.js opens the template of a link's data-help) and the page the link opens
     without the script."""
@@ -1374,25 +1360,14 @@ def claim_example(docs, scores=None):
                  f'{esc(item["score"])} <span class="badge-word">{score_html.NAME}</span></a>')
         helps.append(_help("ex-help-score", f"{score_html.NAME} {item['score']}: {word}", esc(SUPPORT_NOTE),
                            (f"/p/{key}#score-{cid}", "Why this score")))
-    # the write-up's tags of the claim (writeup.claim), each opening its explanation in a pop-up (page.js); without
-    # the script, the plan goes to Read's claims with that plan and the others to the claim's page
-    plan = c.get("planning")
-    word, _cls, tip = pageview.PLANS[pageview.plan_of(c)]
-    listed = plan if plan in READ_PLANS else None           # Read lists none "with deviations" apart
-    to = f"/read?view=claims&amp;planning={esc(listed)}" if listed else page
-    tag = pageview.plan_tag(c).replace("<span ", f'<a href="{to}" data-help="ex-help-plan" ', 1)
-    tags = [tag[:-len("</span>")] + "</a>"]
-    helps.append(_help("ex-help-plan", word, esc(tip),
-                       (to.replace("&amp;", "&"), "Claims with this plan") if listed else None))
+    # the write-up's tags of the claim (writeup.claim; design §7.4, *Tags*): its two and *key*, each opening its panel
+    # (page.js); level 1's panel also links to Read's claims with that tag
+    first = pageview.tag_of(c)
+    listed = READ_TAGS.get(first)
+    also = (f"/read?view=claims&planning={listed}", "Claims like this") if listed else None
+    tags = [pageview.claim_tags(doc, cid, record=f"/p/{key}/record", uid="ex-", also=also)] if first else []
     if cid in {x for x in p.get("highlights") or [] if isinstance(x, str)}:
-        tags.append(f'<a class="pv-how pv-key" href="{page}" data-help="ex-help-key">{writeupview.KEY_CLAIM}</a>')
-        helps.append(_help("ex-help-key", "Key claim", esc(KEY_HELP)))
-    kinds = {sp.get("kind") for sp in c.get("support") or [] if isinstance(sp, dict)}
-    how = next((w for kind, w in writeupview.SUPPORT_WORDS if kind in kinds), "")
-    if how:
-        tags.append(f'<a class="pv-how" href="{page}" data-help="ex-help-support">{esc(how)}</a>')
-        helps.append(_help("ex-help-support", how[:1].upper() + how[1:],
-                           esc(SUPPORT_HELP.get(how, "What the entry gives in support of the claim."))))
+        tags.append(pageview.key_tag("claim", cid, href=page, uid="ex-"))
     named = isinstance(c.get("name"), str) and c["name"].strip()
     name = re.sub(r"</?a\b[^>]*>", "", plain_html(c["name"])) if named else f"Claim {esc(cid)}"
     rests = _rests_on(doc, c, key)
