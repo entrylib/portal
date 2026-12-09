@@ -25,8 +25,9 @@ def test_the_first_principal_claim_of_the_newest_entry():
     box = site.claim_example([published()])
     assert box.startswith('<aside class="claim-example"') and 'A recent claim:' in box
     assert '<h2 id="ex-claim"><a href="/p/2026.000001/C2">' in box
-    # the write-up's tags, each a link: the plan to Read's claims with that plan
-    assert '<a href="/read?view=claims&amp;planning=exploratory" data-help="ex-help-plan" class="pv-how pv-plan' in box
+    # the write-up's tags (design §7.4, *Tags*), each a link to the claim's place in the record that opens its panel
+    assert ('<a class="pv-how pv-tag pv-plan pv-plan-expl" href="/p/2026.000001/record#C2" '
+            'data-help="tag-ex-C2-1" data-help-class="tag"') in box
     assert '<a class="pv-how pv-key" href="/p/2026.000001/C2" data-help="ex-help-key">key claim</a>' in box
     assert '<a class="pv-how" href="/p/2026.000001/C2" data-help="ex-help-support">evidence</a>' in box
     assert '<a class="chip" href="/p/2026.000001/record#E1">Evidence E1</a>' in box
@@ -107,16 +108,22 @@ def test_the_home_page_shows_it(env):
 
 def test_each_tag_opens_what_it_means():
     box = site.claim_example([published()])
-    for hid in ("ex-help-plan", "ex-help-key", "ex-help-support"):
+    for hid in ("tag-ex-C2-1", "ex-help-key", "ex-help-support"):
         assert f'data-help="{hid}"' in box and f'<template id="{hid}"><h2>' in box   # page.js: a pop-up
-    plan = box.split('<template id="ex-help-plan">')[1].split("</template>")[0]
-    assert "Exploratory" in plan and 'href="/read?view=claims&amp;planning=exploratory">Claims with this plan' in plan
+    plan = box.split('<template id="tag-ex-C2-1">')[1].split("</template>")[0]
+    assert "<h2>Exploratory</h2>" in plan and "This claim rests on what the researchers found" in plan
+    assert 'href="/read?view=claims&amp;planning=exploratory">Claims like this →' in plan     # Read's, with that tag
     assert site.SUPPORT_HELP["evidence"] in box
     assert 'src="/page.js' in site.home([published()])                           # the script that opens them
     d = published()
-    claim(d)["planning"] = "confirmatory_with_deviations"
+    c = claim(d)
+    c.update(planning="confirmatory_with_deviations", hypothesis={"outcome": "not_supported"})
     box = site.claim_example([d])
-    assert 'href="/p/2026.000001/C2" data-help="ex-help-plan"' in box and "Claims with this plan" not in box
+    assert ">Confirmatory*</a>" in box and ">Refuted</a>" in box                  # both levels
+    assert 'href="/read?view=claims&amp;planning=test">Claims like this' in box  # listed with the tests
+    c.update(type="formal", support=[{"kind": "formal_proof", "evidence": "E1"}])
+    box = site.claim_example([d])
+    assert ">Proof</a>" in box and ">proved</a>" not in box                     # the kind is not said twice
 
 
 def test_formulae_are_rendered_and_never_cut():

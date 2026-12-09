@@ -14,6 +14,7 @@ from pathlib import Path
 from claimset.validate import entry_of, study_of
 
 from . import areas, ids, score_html, site
+from . import page as pageview
 from . import scores as score_data
 
 PAGE = 50
@@ -21,8 +22,23 @@ TYPES = ["descriptive", "associational", "causal", "mechanistic", "predictive", 
          "methodological"]
 NOVELTY = {"no_prior_found": "New", "extension": "Extends", "replication": "Replicates", "refutation": "Refutes",
            "synthesis": "Summarises"}                                   # claimset v0.43
-PLANNING = {"confirmatory": "Planned test", "planned_estimate": "Planned estimate",
-            "exploratory": "Exploratory"}
+#: What a claim rests on, its level-1 tag (design §7.4, *Tags*; entrylib-pages `tag_of`), as Read filters claims by it
+#: (the parameter `planning`). A test with deviations from its plan is listed with the tests.
+PLANNING = {"test": "Confirmatory test", "measurement": "Confirmatory measurement", "exploratory": "Exploratory",
+            "proof": "Proof", "argument": "Argument"}
+#: The filter's values until 9 December 2026 (the file's `planning`): links made then still work.
+OLD_PLANNING = {"confirmatory": "test", "planned_estimate": "measurement"}
+#: Each value's level-1 tags, and its condition on the index's columns.
+PLANNING_TAGS = {"test": ("test", "deviations"), "measurement": ("measurement",), "exploratory": ("exploratory",),
+                 "proof": ("proof",), "argument": ("argument",)}
+_PLANNED = "('confirmatory', 'confirmatory_with_deviations', 'planned_estimate')"
+PLANNING_SQL = {
+    "test": "c.planning IN ('confirmatory', 'confirmatory_with_deviations') AND coalesce(c.type, '') <> 'formal'",
+    "measurement": "c.planning = 'planned_estimate' AND coalesce(c.type, '') <> 'formal'",
+    "exploratory": "c.planning = 'exploratory' AND coalesce(c.type, '') NOT IN ('formal', 'interpretive')",
+    "proof": "c.type = 'formal'",
+    "argument": f"c.type = 'interpretive' AND coalesce(c.planning, '') NOT IN {_PLANNED}",
+}
 BANDS = {b: f"{w} ({r})" for (b, w), r in zip(score_html.BANDS.items(), ("80+", "60–79", "under 60"), strict=True)}
 #: Newest first by default: sorted by score, the library reads as a league table (UX audit, 11 November 2026).
 SORTS = {"newest": "Newest", "support": f"{score_html.NAME}, highest first"}
@@ -99,7 +115,8 @@ class Query:
         q.type = params.get("type") if params.get("type") in TYPES else ""
         q.band = params.get("band") if params.get("band") in BANDS else ""
         q.novelty = params.get("novelty") if params.get("novelty") in NOVELTY else ""
-        q.planning = params.get("planning") if params.get("planning") in PLANNING else ""
+        planning = OLD_PLANNING.get(params.get("planning"), params.get("planning"))
+        q.planning = planning if planning in PLANNING else ""
         sort = OLD_SORTS.get(params.get("sort"), params.get("sort"))
         q.sort = sort if sort in SORTS else "newest"
         try:
@@ -171,7 +188,7 @@ def _filters(q):
     if q.view == "claims":
         claim_filters = (_select("type", "Type", {t: t for t in TYPES}, q.type)
                          + _select("novelty", "Novelty", NOVELTY, q.novelty)
-                         + _select("planning", "Plan", PLANNING, q.planning)
+                         + _select("planning", "Rests on", PLANNING, q.planning)
                          + '<label class="check"><input type="checkbox" name="all" value="1"'
                          + (" checked" if q.all else "") + "> All claims, not only principal</label>")
     return (f'<form class="read-filters" action="{areas.path(q.area)}" method="get">{hidden}{claim_filters}'
@@ -216,7 +233,7 @@ def claims(docs, q, published_dir=None):
                 continue
             if q.type and c.get("type") != q.type or q.novelty and c.get("novelty") != q.novelty:
                 continue
-            if q.planning and (c.get("planning") or "exploratory") != q.planning:
+            if q.planning and pageview.tag_of(c) not in PLANNING_TAGS[q.planning]:
                 continue
             item = sc["claims"].get(c["id"]) if sc else None
             if q.band and (not item or item["band"] != q.band):
@@ -289,8 +306,7 @@ def page_from_db(conn, q, base_url="", corrected=None, published_dir=None):
                 cond.append(f"{col} = %s")
                 cargs.append(val)
         if q.planning:
-            cond.append("coalesce(c.planning, 'exploratory') = %s")
-            cargs.append(q.planning)
+            cond.append(f"({PLANNING_SQL[q.planning]})")
         if q.band:
             cond.append("c.band = %s")
             cargs.append(q.band)

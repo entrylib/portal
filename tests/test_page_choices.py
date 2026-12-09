@@ -57,7 +57,8 @@ class TestSiteChoices(unittest.TestCase):
     def test_marker_and_claim_url(self):
         parts = html.render_parts(LAB, marker=lambda c, where: ("<b>S</b>", " · after") if where == "claim" else "<i>s</i>",
                                   claim_url=lambda cid: f"/p/x/{cid}" if cid == "C2" else "javascript:x")
-        c2 = re.search(r'<div class="cs-item cs-claim[^"]*" id="C2"><p class="cs-claim-meta">(.*?)</p>', parts["body"])
+        body = re.sub(r"<template .*?</template>", "", parts["body"])      # a tag's panel, read apart
+        c2 = re.search(r'<div class="cs-item cs-claim[^"]*" id="C2"><p class="cs-claim-meta">(.*?)</p>', body)
         self.assertTrue(c2.group(1).startswith('<b>S</b><a class="cs-claim-page" href="/p/x/C2">C2</a>'))
         self.assertTrue(c2.group(1).endswith(" · after"))
         self.assertNotIn("javascript:", parts["body"])                       # only safe addresses are linked

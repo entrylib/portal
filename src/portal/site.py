@@ -1253,8 +1253,9 @@ SUPPORT_NOTE = (f"{score_html.NAME} (0–100) says how well a claim is backed by
 
 #: How much of a claim the home page's example shows (design §7.4, *Home page*): the box keeps its size.
 EXAMPLE_STATEMENT, EXAMPLE_LIMITATION, EXAMPLE_CHIPS = 150, 80, 3
-#: The plans Read lists claims by (read.PLANNING; read imports this module, so they are named here too).
-READ_PLANS = ("confirmatory", "planned_estimate", "exploratory")
+#: What Read lists claims by, a claim's level-1 tag (design §7.4, *Tags*; read.RESTS_ON), as the value of its filter.
+READ_TAGS = {"test": "test", "deviations": "test", "measurement": "measurement", "exploratory": "exploratory",
+             "proof": "proof", "argument": "argument"}
 
 
 def _example_entry(docs):
@@ -1370,21 +1371,19 @@ def claim_example(docs, scores=None):
                  f'{esc(item["score"])} <span class="badge-word">{score_html.NAME}</span></a>')
         helps.append(_help("ex-help-score", f"{score_html.NAME} {item['score']}: {word}", esc(SUPPORT_NOTE),
                            (f"/p/{key}#score-{cid}", "Why this score")))
-    # the write-up's tags of the claim (writeup.claim), each opening its explanation in a pop-up (page.js); without
-    # the script, the plan goes to Read's claims with that plan and the others to the claim's page
-    plan = c.get("planning")
-    word, _cls, tip = pageview.PLANS[pageview.plan_of(c)]
-    listed = plan if plan in READ_PLANS else None           # Read lists none "with deviations" apart
-    to = f"/read?view=claims&amp;planning={esc(listed)}" if listed else page
-    tag = pageview.plan_tag(c).replace("<span ", f'<a href="{to}" data-help="ex-help-plan" ', 1)
-    tags = [tag[:-len("</span>")] + "</a>"]
-    helps.append(_help("ex-help-plan", word, esc(tip),
-                       (to.replace("&amp;", "&"), "Claims with this plan") if listed else None))
+    # the write-up's tags of the claim (writeup.claim; design §7.4, *Tags*), each opening its panel (page.js); level
+    # 1's panel also links to Read's claims with that tag
+    first = pageview.tag_of(c)
+    listed = READ_TAGS.get(first)
+    also = (f"/read?view=claims&planning={listed}", "Claims like this") if listed else None
+    tags = [pageview.claim_tags(doc, cid, record=f"/p/{key}/record", uid="ex-", also=also)] if first else []
     if cid in {x for x in p.get("highlights") or [] if isinstance(x, str)}:
         tags.append(f'<a class="pv-how pv-key" href="{page}" data-help="ex-help-key">{writeupview.KEY_CLAIM}</a>')
         helps.append(_help("ex-help-key", "Key claim", esc(KEY_HELP)))
     kinds = {sp.get("kind") for sp in c.get("support") or [] if isinstance(sp, dict)}
     how = next((w for kind, w in writeupview.SUPPORT_WORDS if kind in kinds), "")
+    if (first, how) in (("proof", "proved"), ("argument", "argued")):
+        how = ""                                            # the first tag says it
     if how:
         tags.append(f'<a class="pv-how" href="{page}" data-help="ex-help-support">{esc(how)}</a>')
         helps.append(_help("ex-help-support", how[:1].upper() + how[1:],
