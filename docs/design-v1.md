@@ -368,7 +368,7 @@ Scores follow EntryLib's scoring rubric (github.com/entrylib/rubric, `RUBRIC.md`
 
 ### 7.8 Search engines and link previews
 
-- **Google Scholar:** every claimset page carries the Highwire tags Scholar reads (`citation_title`, `citation_author` for the people a citation names, publication and online dates, publisher EntryLib, keywords, the page as abstract and full text, `citation_reference` for references with a DOI).
+- **Google Scholar:** every claimset page carries the Highwire tags Scholar reads (`citation_title`, `citation_author` for the people a citation names, publication and online dates, publisher EntryLib, and as a report, `citation_technical_report_institution` EntryLib and `citation_technical_report_number` the entry's number (2026.000013), which Scholar needs where there is no journal (decided 9 December 2026, the maintainer), keywords, the page as abstract and full text, `citation_reference` for references with a DOI).
 - **schema.org (JSON-LD):** a claimset is a `ScholarlyArticle` (authors with their ORCID iDs, dates, licence, identifier, subfield, keywords, references, the JSON file as associated media); the home page names the `Organization` and the `WebSite`. JSON-LD is data in the page, never run; "<" in it is escaped.
 - **Link previews:** Open Graph and Twitter tags, with one card for the site (`/og-card.png`, 1200×630); a claimset's preview also gives its Support.
 - **Areas** of the Read page have their own addresses, `/read/<domain>/<field>/<subfield>` by name, each with its own title, description and canonical address (filters never make a new canonical page), listed in the sitemap when they hold a claimset; `/read?area=` answers with a redirect.
