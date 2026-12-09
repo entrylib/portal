@@ -171,7 +171,7 @@ def test_a_name_and_a_check_are_written_with_their_formulae():
 def test_evidence_under_a_computed_claim():
     sections, out = view(proofs())
     c4 = sections["claims"][sections["claims"].index('id="C4"'):]
-    assert '<span class="pv-how">evidence</span>' in c4
+    assert '>evidence</a>' not in c4[:c4.index("</h3>")]                  # no tag for the kind of support
     assert 'data-gallery="gal-E4"' in c4 and "/f/files/first.png" in c4 and "third.png" not in c4   # the cited row's
     assert 'id="E4.T1"' in c4                                           # the table it cites
     assert '<a href="/p/2026.000099/record#E4">E4 in the record</a>' in c4
@@ -316,8 +316,8 @@ def test_highlights_are_marked_where_they_stand_not_listed():
     page = site.writeup_page(doc, base_url=BASE, listing=listing)
     assert 'id="highlights"' not in page and 'href="#highlights"' not in page       # no section in the paper view
     c3, c1 = article(page, "C3"), article(page, "C1")
-    assert '<span class="pv-how pv-key">key claim</span>' in c3 and "pv-key" not in c1[:c1.index("</h3>")]
-    assert '<span class="pv-how pv-key">key term</span>' in page                    # a highlighted term, at the term
+    assert 'data-title="Key claim"' in c3 and ">key</a>" in c3 and "pv-key" not in c1[:c1.index("</h3>")]
+    assert 'data-help="tag-w-D1-key"' in page and 'data-title="Key term"' in page   # a highlighted term, at the term
     assert "pv-toc-key" not in page and '<li><a href="#C3">' in page                # no mark in the contents
     record = site.claimset_page(doc, base_url=BASE, listing=listing)
     assert 'id="highlights"' in record                                              # the record keeps the section
