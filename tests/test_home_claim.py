@@ -26,7 +26,7 @@ def test_the_first_principal_claim_of_the_newest_entry():
     assert box.startswith('<aside class="claim-example"') and 'A recent claim:' in box
     assert '<h2 id="ex-claim"><a href="/p/2026.000001/C2">' in box
     # the write-up's tags (design §7.4, *Tags*), each a link to the claim's place in the record that opens its panel
-    assert ('<a class="pv-how pv-tag pv-plan pv-plan-expl" href="/p/2026.000001/record#C2" '
+    assert ('<a class="pv-how pv-tag pv-plan pv-plan-plan" href="/p/2026.000001/record#C2" '
             'data-help="tag-ex-C2-1" data-help-class="tag"') in box
     assert '<a class="pv-how pv-key" href="/p/2026.000001/C2" data-help="ex-help-key">key claim</a>' in box
     assert '<a class="pv-how" href="/p/2026.000001/C2" data-help="ex-help-support">evidence</a>' in box
