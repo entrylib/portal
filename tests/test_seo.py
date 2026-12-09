@@ -27,6 +27,8 @@ def test_claimset_page_head(env):
     assert '<meta name="citation_title" content="Forecasting &lt;/script&gt;&lt;b&gt;study&lt;/b&gt;">' in head
     guarantor = next(c for c in doc["contributors"] if "guarantor" in c.get("positions", []))
     assert '<meta name="citation_publisher" content="EntryLib">' in head
+    assert '<meta name="citation_technical_report_institution" content="EntryLib">' in head   # a report, for Scholar
+    assert '<meta name="citation_technical_report_number" content="2026.000001">' in head
     assert 'name="citation_publication_date"' in head
     assert f'name="citation_abstract_html_url" content="{BASE}/p/{KEY}"' in head
     blocks = re.findall(r'<script type="application/ld\+json">(.*?)</script>', head, re.S)

@@ -1123,7 +1123,11 @@ def claimset_meta(doc, base_url, url, first_date=None, scores=None):
     tags = [("citation_title", title)] + [("citation_author", c.get("name")) for c in people if c.get("name")]
     tags += [("citation_publication_date", first_date.replace("-", "/")),
              ("citation_online_date", date.replace("-", "/")),
-             ("citation_publisher", SITE), ("citation_language", "en"), ("citation_abstract_html_url", url),
+             ("citation_publisher", SITE),
+             # a report of EntryLib, numbered: Scholar needs a venue or a report's institution and number
+             ("citation_technical_report_institution", SITE),
+             ("citation_technical_report_number", ids.url_key(p["id"]) if isinstance(p.get("id"), str) else None),
+             ("citation_language", "en"), ("citation_abstract_html_url", url),
              ("citation_fulltext_html_url", url)]
     if kw:
         tags.append(("citation_keywords", "; ".join(kw)))
