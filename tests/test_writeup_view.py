@@ -93,7 +93,7 @@ def test_claims_in_reading_order_each_with_its_proof():
     assert re.findall(r'<article class="pv-claim" id="(C\d+)"', claims) == ["C1", "C2", "C3", "C4"]   # no assumption
     c3 = claims[claims.index('id="C3"'):claims.index('id="C4"')]
     assert '<span class="pv-claim-id">Claim C3.</span> <span class="pv-name">A weighted median</span>' in c3
-    assert '<span class="pv-how">proved</span>' in c3
+    assert '>proof</a>' in c3 and '<span class="pv-how">proved</span>' not in c3   # its tag says it once
     assert '<p class="pv-summary">The best forecast balances the actuals.</p>' in c3
     statement, proof = c3.index("pv-statement"), c3.index('<details class="pv-proof">')
     assert statement < proof                                            # the proof under its statement

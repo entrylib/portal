@@ -465,7 +465,7 @@ class TestPlannedEstimates(unittest.TestCase):
                             "lab_plan": "PL3", "not_obtained": ["u"], "flags": ["diagnostic_missing"]})
         doc["claims"].append(c)
         body = H.render_parts(doc)["body"]
-        self.assertRegex(body, r'id="C9"><p class="cs-claim-meta">.*?pv-plan-plan[^>]*>Planned<')  # its plan tag
+        self.assertRegex(body, r'id="C9"><p class="cs-claim-meta">.*?pv-plan-plan[^>]*>confirmatory<')  # its tag (design §7.4)
         self.assertIn("lab plan PL3, planned 12 November 2026", body)
         self.assertIn("Not obtained:</span> u", body)
         self.assertIn("a run left out a check the plan required", body)
