@@ -28,8 +28,9 @@ def test_the_first_principal_claim_of_the_newest_entry():
     # the write-up's tags (design §7.4, *Tags*), each a link to the claim's place in the record that opens its panel
     assert ('<a class="pv-how pv-tag pv-plan pv-plan-plan" href="/p/2026.000001/record#C2" '
             'data-help="tag-ex-C2-1" data-help-class="tag"') in box
-    assert '<a class="pv-how pv-key" href="/p/2026.000001/C2" data-help="ex-help-key">key claim</a>' in box
-    assert '<a class="pv-how" href="/p/2026.000001/C2" data-help="ex-help-support">evidence</a>' in box
+    assert ('<a class="pv-how pv-tag pv-key" href="/p/2026.000001/C2" data-help="tag-ex-C2-key" '
+            'data-help-class="tag"') in box and ">key</a>" in box
+    assert ">evidence</a>" not in box                                 # no tag for the kind of support
     assert '<a class="chip" href="/p/2026.000001/record#E1">Evidence E1</a>' in box
     assert "May not hold:</span> All 1,200 series come from one retailer" in box
     assert '<a class="orcid" href="/people/0000-0000-0000-0000">' in box and "Guarantor:" in box
@@ -108,12 +109,12 @@ def test_the_home_page_shows_it(env):
 
 def test_each_tag_opens_what_it_means():
     box = site.claim_example([published()])
-    for hid in ("tag-ex-C2-1", "ex-help-key", "ex-help-support"):
+    for hid in ("tag-ex-C2-1", "tag-ex-C2-key"):
         assert f'data-help="{hid}"' in box and f'<template id="{hid}"><h2>' in box   # page.js: a pop-up
     plan = box.split('<template id="tag-ex-C2-1">')[1].split("</template>")[0]
     assert "<h2>Exploratory</h2>" in plan and "This claim rests on what the researchers found" in plan
     assert 'href="/read?view=claims&amp;planning=exploratory">Claims like this →' in plan     # Read's, with that tag
-    assert site.SUPPORT_HELP["evidence"] in box
+    assert "<h2>Key claim</h2><p>One of the findings the authors chose to highlight" in box
     assert 'src="/page.js' in site.home([published()])                           # the script that opens them
     d = published()
     c = claim(d)
