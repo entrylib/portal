@@ -119,11 +119,11 @@ def test_each_tag_opens_what_it_means():
     c = claim(d)
     c.update(planning="confirmatory_with_deviations", hypothesis={"outcome": "not_supported"})
     box = site.claim_example([d])
-    assert ">Confirmatory*</a>" in box and ">Refuted</a>" in box                  # both levels
+    assert ">confirmatory*</a>" in box and ">refuted</a>" in box                  # both levels
     assert 'href="/read?view=claims&amp;planning=test">Claims like this' in box  # listed with the tests
     c.update(type="formal", support=[{"kind": "formal_proof", "evidence": "E1"}])
     box = site.claim_example([d])
-    assert ">Proof</a>" in box and ">proved</a>" not in box                     # the kind is not said twice
+    assert ">proof</a>" in box and ">proved</a>" not in box                     # the kind is not said twice
 
 
 def test_formulae_are_rendered_and_never_cut():
