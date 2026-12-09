@@ -376,7 +376,7 @@ def attach(conn, upload, submissions_dir, *, token=None, ticket=None, now=None):
         if not zipfile.is_zipfile(upload):
             return Outcome("not_package", "attach the package: the zip that `claimset package` builds, holding the "
                                           "claimset and the files its artefacts name", sid)
-        result = check(upload, conn=conn)
+        result = check(upload, conn=conn, current=False)       # taken already, perhaps under an older version
         if not result.ok:
             return Outcome("invalid", f"the package is not valid: {len(result.errors)} error(s)", sid,
                            result.errors)
