@@ -9,6 +9,7 @@ import asyncio
 import contextlib
 import ipaddress
 import logging
+import os
 import re
 import tempfile
 import urllib.parse
@@ -229,6 +230,15 @@ def create_app(settings=None, pool=None, run_expiry=True, orcid=None, publisher=
         if exc.status_code != 404 or wants_json:
             return JSONResponse({"detail": exc.detail}, status_code=exc.status_code, headers=exc.headers)
         return HTMLResponse(site.not_found_page(), status_code=404)
+
+    @app.get("/.well-known/openai-apps-challenge", include_in_schema=False)
+    def openai_apps_challenge():
+        """The token by which OpenAI verifies that the MCP server's domain is ours, before listing it in ChatGPT's
+        directory (design §7.3): OPENAI_APPS_CHALLENGE, as OpenAI gives it; nothing when it is unset."""
+        token = os.environ.get("OPENAI_APPS_CHALLENGE", "").strip()
+        if not token:
+            raise StarletteHTTPException(status_code=404)
+        return Response(token, media_type="text/plain")
 
     @app.get("/healthz", include_in_schema=False)
     def healthz():

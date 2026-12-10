@@ -98,6 +98,8 @@ PAGES = {
     "agents": ("agents.html", "AI connector", "agents",
                "Connect EntryLib to your AI assistant: Claude, ChatGPT, Gemini, Grok and more; the API and formats."),
     "privacy": ("privacy.html", "Privacy", None, "What EntryLib records about people, and why."),
+    "terms": ("terms.html", "Terms of use", None,
+              "What you may expect of EntryLib, and what it expects of you, when you read, connect or submit."),
     "convert": ("convert.html", "Turn your paper into a claimset", "convert",
                 "How an author turns their own paper into a claimset with their AI agent, and why."),
     "how-to-judge": ("how-to-judge.html", "How to judge an entry", "about",

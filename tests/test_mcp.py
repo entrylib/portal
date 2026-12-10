@@ -58,6 +58,19 @@ def test_initialize_and_tools(app_client):
             assert t["description"].startswith("Deprecated: use ") and "2026-12-11" in t["description"]
 
 
+def test_every_tool_has_a_title_and_says_what_it_does_to_the_world(app_client):
+    """Design §7.3: the annotations assistants' directories ask for. Only upload_url and submit keep anything, and no
+    tool destroys anything; the tools that may fetch a package_url reach outside EntryLib."""
+    tools = {t["name"]: t for t in rpc(app_client, "tools/list")["tools"]}
+    for name, t in tools.items():
+        hints = t["annotations"]
+        assert t["title"] and hints["title"] == t["title"], name
+        assert hints["readOnlyHint"] is (name not in ("upload_url", "submit")), name
+        assert hints["destructiveHint"] is False, name
+        assert hints["idempotentHint"] is hints["readOnlyHint"], name
+        assert hints["openWorldHint"] is (name in ("validate", "score", "submit")), name
+
+
 def test_the_old_names_answer_as_the_new_ones(app_client):
     """search_papers and get_paper, kept until 2026-12-11 (design §2, principle 8), answer as search_entries and
     get_entry; the submit tool's new_paper is new_entry's old name."""
@@ -188,3 +201,13 @@ def test_guide(app_client):
     assert guide(name="specification", section="3.4")[1].startswith("### 3.4")
     err, text = guide(name="nothing")
     assert err and "no skill nothing" in text
+
+
+def test_openai_verifies_the_domain_by_its_token(app_client, monkeypatch):
+    """Design §7.3: OpenAI's domain check before listing the MCP server; nothing is served without a token."""
+    monkeypatch.delenv("OPENAI_APPS_CHALLENGE", raising=False)
+    assert app_client.get("/.well-known/openai-apps-challenge").status_code == 404
+    monkeypatch.setenv("OPENAI_APPS_CHALLENGE", " token-from-openai \n")
+    answer = app_client.get("/.well-known/openai-apps-challenge")
+    assert answer.status_code == 200 and answer.text == "token-from-openai"
+    assert answer.headers["content-type"].startswith("text/plain")
