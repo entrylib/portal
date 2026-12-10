@@ -145,17 +145,32 @@ def test_the_requests_ask_for_the_byline_order():
 
 
 
-def test_the_requests_keep_the_papers_order_and_propose_its_subfield(tmp_path):
-    """What an author's assistant is asked on /convert follows the format (claimset §3.1, §3.2): the paper's
-    sections and the order of its definitions are kept, the subfield is proposed and told to the author (EntryLib
-    refuses a submission without one), and the summary may have 250 words."""
+def test_the_requests_name_each_step_and_where_its_rule_is(tmp_path):
+    """Design §7.4, *Skills* (decided 10 December 2026): /convert asks an author's assistant for the steps it most
+    often misses, in order, each with the section of the skill that holds its rule, and restates no rule, so that a
+    weaker model has a list to work through and no second copy of a rule to diverge from the skill."""
     cat = skills.catalogue()
-    for text in (skills.short(BASE, cat), skills.request(BASE, cat), skills.message(BASE, cat)):
-        assert "Its sections become the claimset's sections: the paper's headings, in its words" in text
-        assert "the section that holds its evidence, never under the abstract, introduction or conclusion" in text
-        assert "list the definitions in the order the paper introduces them" in text
+    pointers = ("(claimset-from-paper, section 2, *Ask the author*)", "(claimset-from-paper, *Non-negotiable rules*)",
+                "(claimset-from-paper, section 3, *Contributors*)",
+                "(claimset-from-paper, section 4, *Keep the paper's order*)", "(claimset-submit, *Classification*)",
+                "claimset-submit's *Writing the text*", "(claimset-from-paper, section 3, `study.summary`)",
+                "(claimset-from-paper, section 4, *Check with the author*)")
+    skill = {n: cat[n]["text"] for n in (skills.FROM_PAPER, skills.SUBMIT)}
+    for text in (skills.short(BASE, cat), skills.request(BASE, cat)):
+        text = " ".join(text.split())
+        for pointer in pointers:
+            assert pointer in text, pointer
+        assert text.index(pointers[0]) < text.index(pointers[-1]) < text.index("submit only when I say so")
         assert "Propose the paper's subfield" in text and "tell me its name" in text
-        assert "at most 250 words" in text and "150 words" not in text
+        for detail in ("250 words", "subheadings", "Its sections become", "DOI's record"):   # said in the skills only
+            assert detail not in text, detail
+    sections = {"claimset-from-paper": ("## 2. Ask the author", "**Contributors**", "**Keep the paper's order**",
+                                        "study.summary", "## 4. Check with the author", "## Non-negotiable rules"),
+                "claimset-submit": ("**Classification**", "Writing the text")}
+    for name, section in ((n, x) for n, xs in sections.items() for x in xs):
+        assert section in skill[name], (name, section)                  # every pointer leads to a real section
+    message = skills.message(BASE, cat)
+    assert "at most 250 words" in message and "subheadings" in message  # the skills it carries say it
     llms = reading.llms_txt(BASE)
     assert "`study.sections`" in llms and "what the study is about first, defined in full" in llms
 
@@ -314,9 +329,7 @@ def test_guide_gives_a_part(tmp_path):
     root, _ = with_parts(tmp_path)
     assert skills.guide("claimset-lab/confirmation", root=root) == PART
     assert skills.guide("claimset-lab", "confirmation", root=root) == PART
-    first = skills.guide("claimset-lab", root=root)
-    assert first.startswith(SKILL.format(n="claimset-lab").rstrip("\n"))
-    assert "confirmation, sources. Ask for one with name='claimset-lab/PART'" in first
+    assert skills.guide("claimset-lab", root=root) == SKILL.format(n="claimset-lab")     # as the package ships it
     assert skills.guide("claimset-submit", root=root) == SKILL.format(n="claimset-submit")
     assert "claimset-lab (parts: confirmation, sources)" in skills.guide(root=root)
     with pytest.raises(KeyError, match="its parts are confirmation, sources"):

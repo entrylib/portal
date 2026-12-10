@@ -140,21 +140,34 @@ def request(base_url, cat):
         f"page at {base}/spec/claimset, and in parts at {base}/spec/claimset/parts/ for an assistant that cannot read "
         "it whole); if you can run commands with internet access, `pip install claimset` gives you all of it "
         "(`claimset guide claimset-from-paper`).\n\n"
-        + rule +
-        "- Ask me the skill's questions before you build anything.\n"
-        "- Use only what the paper says: add nothing, drop no condition, and keep results where the method did "
-        "worse.\n"
-        + AUTHOR_ORDER + PAPER_ORDER + SUBFIELD + WRITING +
-        "- Draft a plain-language summary of at most 250 words for me to approve.\n"
-        "- Before submitting, give me every claim with where it comes from in the paper, so I can check it.\n"
-        f"- Validate the file (the validate tool of {base}/mcp, or I upload it at {base}/submit, which checks it), "
-        "and submit only when I say so.\n")
+        + rule + steps(base))
 
 
-#: The paper's authors in the order of its byline (claimset spec §3.11, Order): EntryLib refuses a submission whose
-#: contributors list them otherwise.
-AUTHOR_ORDER = ("- List the paper's authors exactly in the order of its byline, as its DOI's record gives them (me "
-                "included, wherever I am in it), then anyone else, and yourself, the agent, last.\n")
+def steps(base):
+    """The steps an author's assistant most often misses, in the order it takes them, each pointing to the section of
+    the skill that holds its rule (design §7.4, *Skills*, decided 10 December 2026): the rules are written once, in the
+    claimset package's skills, and the request names the step and where to read it, so that a weaker model still has
+    a list to work through but never a second, diverging copy of a rule. A step the author does (agree, check,
+    approve) is the author's request, and stays here."""
+    return (
+        "- Follow the skills step by step. These are the steps assistants most often miss; each names where its rule "
+        "is: read it there and follow it as written.\n"
+        "  1. Ask me the skill's questions before you build anything (claimset-from-paper, section 2, "
+        "*Ask the author*).\n"
+        "  2. Use only what the paper says, results where the method did worse included (claimset-from-paper, "
+        "*Non-negotiable rules*).\n"
+        "  3. List the paper's authors in the order of its byline, me included wherever I am in it, then anyone "
+        "else, and yourself, the agent, last (claimset-from-paper, section 3, *Contributors*).\n"
+        "  4. Keep the paper's sections and its order (claimset-from-paper, section 4, *Keep the paper's order*).\n"
+        "  5. Propose the paper's subfield and tell me its name, so that I can agree to it or name another "
+        "(claimset-submit, *Classification*).\n"
+        "  6. Write the text (mathematics in LaTeX between dollar signs, code in backticks, defined terms, "
+        "references to the file's items, citations, paragraphs) as claimset-submit's *Writing the text* says.\n"
+        "  7. Draft the plain-language summary for me to approve (claimset-from-paper, section 3, `study.summary`).\n"
+        "  8. Before submitting, give me every claim with where it comes from in the paper, so I can check it "
+        "(claimset-from-paper, section 4, *Check with the author*).\n"
+        f"  9. Validate the file (the validate tool of {base}/mcp, or I upload it at {base}/submit, which checks "
+        "it), and submit only when I say so.\n")
 
 
 def message(base_url, cat, example=None):
@@ -170,25 +183,8 @@ def message(base_url, cat, example=None):
     return "\n".join(parts)
 
 
-#: The paper's own order, kept (claimset spec §3.1, §3.2): its sections, and its definitions as it introduces them.
-PAPER_ORDER = ("- Keep the paper's order. Its sections become the claimset's sections: the paper's headings, in its "
-               "words, without their numbers. Put each claim under the section that holds its evidence, never under "
-               "the abstract, introduction or conclusion. Where a top-level heading names only a part of the paper "
-               "(Results, Methods, Discussion), use its subheadings. Give no sections if the headings do not give at "
-               "least two. And list the definitions in the order the paper introduces them, what the paper is about "
-               "first and in full.\n")
 
-#: Mathematics as LaTeX that reads as mathematics (design §7.4, *Skills*): converted papers wrote fractions with
-#: slashes and a variable's name outside its formula.
-#: How the text is written: said once, in the claimset package (spec §8, claimset-submit's *Writing the text*); the
-#: messages name what it covers and point to it (design §7.4, *Skills*).
-WRITING = ("- Write the text (mathematics in LaTeX between dollar signs, code in backticks, defined terms, "
-           "references to the file's items, citations, paragraphs) as the claimset-submit skill's *Writing the text* "
-           "says.\n")
 
-#: The subfield is proposed and shown to the author (claimset spec §3.1): EntryLib refuses a submission without one.
-SUBFIELD = ("- Propose the paper's subfield from EntryLib's list (the skills say where it is) and tell me its name, "
-            "so that I can agree to it or name another.\n")
 
 
 def short(base_url, cat):
@@ -212,14 +208,7 @@ def short(base_url, cat):
         f"three files instead: {files}.\n\n"
         "- Write the claimset only from what you have read. Do not invent a format: use only the fields these texts "
         "name, and ask me when you need something they do not give.\n"
-        "- Ask me the skill's questions before you build anything.\n"
-        "- Use only what the paper says: add nothing, drop no condition, and keep results where the method did "
-        "worse.\n"
-        + AUTHOR_ORDER + PAPER_ORDER + SUBFIELD + WRITING +
-        "- Draft a plain-language summary of at most 250 words for me to approve.\n"
-        "- Before submitting, give me every claim with where it comes from in the paper, so I can check it.\n"
-        f"- Validate the file (the validate tool of {base}/mcp, or I upload it at {base}/submit, which checks it), "
-        "and submit only when I say so.\n")
+        + steps(base))
 
 
 #: The last sentence of a line people paste (line(), planning.line()): what to do when an address will not open.
@@ -323,9 +312,6 @@ def guide(name=None, section=None, root=None, spec_text=None, planning=None):
             raise KeyError(f"the skill {name} has no part {part}"
                            + (f": its parts are {', '.join(parts)}" if parts else ": it is one page"))
         return parts[part]["text"]
-    if parts:
-        return (cat[name]["text"].rstrip("\n") + f"\n\n---\nThe other parts of this skill, each read when the work "
-                f"reaches it: {', '.join(parts)}. Ask for one with name='{name}/PART'.\n")
     return cat[name]["text"]
 
 
