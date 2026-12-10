@@ -275,3 +275,59 @@ def test_the_lines_people_paste_name_every_text_the_assistant_needs():
     for name in planning.catalogue()["guides"]:
         assert f"{BASE}/study-planning/{name}.read" in plan
     assert f'id="plan-line">{plan}</p>' in site.fixed_page("lab", BASE)
+
+
+PART = ("# Keeping a lab record: confirmation and finishing\n\nA part of the claimset-lab skill.\n\n"
+        "## Rehearse the plan\n")
+
+
+def with_parts(tmp):
+    """A package whose lab skill comes in parts (design §7.4, *Skills*): Markdown files beside its SKILL.md."""
+    root, examples = fake(tmp, names=("claimset-from-paper", "claimset-submit", "claimset-lab"))
+    (root / "claimset-lab" / "confirmation.md").write_text(PART, encoding="utf-8")
+    (root / "claimset-lab" / "sources.md").write_text("# Sources\n\nBody.\n", encoding="utf-8")
+    return root, examples
+
+
+def test_a_skill_in_parts_is_written_with_each_part(tmp_path):
+    root, examples = with_parts(tmp_path)
+    out, written = tmp_path / "out", {}
+
+    def write_file(path, text):
+        written[Path(path).relative_to(out).as_posix()] = text
+
+    cat = skills.write(out, site.shell, write_file, BASE, root=root, examples=examples)
+    assert list(cat["claimset-lab"]["parts"]) == ["confirmation", "sources"]
+    assert cat["claimset-submit"]["parts"] == {}
+    assert written["skills/claimset-lab/confirmation.md"] == PART
+    page = written["skills/claimset-lab/confirmation.html"]
+    assert "Rehearse the plan" in page and 'href="/skills/claimset-lab"' in page
+    assert 'href="/skills/claimset-lab/confirmation.md"' in page
+    assert "/skills/claimset-lab/confirmation.read" in written["skills/claimset-lab/confirmation.read.html"]
+    assert 'href="/skills/claimset-lab/sources"' in written["skills/claimset-lab.html"]    # the skill lists its parts
+    assert 'href="/skills/claimset-lab/confirmation"' in written["skills/index.html"]
+    assert "/skills/claimset-lab/confirmation" in skills.paths(cat)
+    assert "/skills/claimset-submit/" not in "".join(skills.paths(cat))
+
+
+def test_guide_gives_a_part(tmp_path):
+    root, _ = with_parts(tmp_path)
+    assert skills.guide("claimset-lab/confirmation", root=root) == PART
+    assert skills.guide("claimset-lab", "confirmation", root=root) == PART
+    first = skills.guide("claimset-lab", root=root)
+    assert first.startswith(SKILL.format(n="claimset-lab").rstrip("\n"))
+    assert "confirmation, sources. Ask for one with name='claimset-lab/PART'" in first
+    assert skills.guide("claimset-submit", root=root) == SKILL.format(n="claimset-submit")
+    assert "claimset-lab (parts: confirmation, sources)" in skills.guide(root=root)
+    with pytest.raises(KeyError, match="its parts are confirmation, sources"):
+        skills.guide("claimset-lab/plans", root=root)
+    with pytest.raises(KeyError, match="it is one page"):
+        skills.guide("claimset-submit/plans", root=root)
+
+
+def test_an_assistant_asking_for_a_part_gets_its_page():
+    assert specs.read_href(f"{BASE}/skills/claimset-lab/confirmation.md", BASE) == \
+        f"{BASE}/skills/claimset-lab/confirmation.read"
+    caddy = (Path(__file__).resolve().parent.parent / "deploy" / "Caddyfile").read_text()
+    assert "rewrite @assistant_skill_part /skills/{re.skillpart.1}/{re.skillpart.2}.read.html" in caddy
+    assert "/skills/*/*.md" in caddy

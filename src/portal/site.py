@@ -2121,9 +2121,12 @@ def write_fixed(published_dir, base_url):
                 shutil.copyfile(f, dest)
     specs.write(published_dir, shell, _write)
     specs.write_read_pages(published_dir, _write, base_url)    # pages and parts for assistants (design §7.4)
-    before = {f.name: f.read_text(encoding="utf-8") for f in (published_dir / "skills").glob("*.md")}
+    folder = published_dir / "skills"
+    before = {f.relative_to(folder).as_posix(): f.read_text(encoding="utf-8") for f in folder.rglob("*.md")}
     cat = skills.write(published_dir, shell, _write, base_url)
-    changed = [n for n, e in cat.items() if before.get(f"{n}.md") != e["text"]]
+    texts = {n: e["text"] for n, e in cat.items()}                  # each skill and each of its parts (design §7.4)
+    texts.update({f"{n}/{p}": part["text"] for n, e in cat.items() for p, part in e["parts"].items()})
+    changed = [n for n, text in texts.items() if before.get(f"{n}.md") != text]
     if changed:                                              # a new claimset's skills: tell search engines (IndexNow)
         indexnow.notify([f"{base_url}/skills/{n}" for n in changed] + [f"{base_url}/sitemap.xml"], base_url)
     before = {f.name: f.read_text(encoding="utf-8") for f in (published_dir / "study-planning").glob("*.md")}

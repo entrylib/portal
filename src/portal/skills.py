@@ -5,6 +5,7 @@ assistant that can do none of these still has them.
 
     /skills/                                  every skill
     /skills/<name>, /skills/<name>.md         one skill, as a page and as text
+    /skills/<name>/<part>, …/<part>.md        one part of a skill (the Markdown files beside its SKILL.md), the same
     /convert/message.txt                      the full message /convert offers to download and attach: the
                                               request, then the skills it needs and an example claimset
 
@@ -47,14 +48,25 @@ def parse(text):
     return (found[1].strip() if found else ""), (title[1].strip() if title else ""), body
 
 
+#: A part's name: the file name of a Markdown file beside a skill's SKILL.md, without `.md`.
+PART = re.compile(r"^[a-z0-9-]+$")
+
+
 def catalogue(root=None):
-    """{name: {text, title, description}} of the skills under `root` (default: the installed package's)."""
+    """{name: {text, title, description, parts}} of the skills under `root` (default: the installed package's);
+    `parts` is {part: {text, title}}, the Markdown files beside the skill's SKILL.md (design §7.4, *Skills*)."""
     root = Path(root) if root else skills_dir()
     found = {}
     for f in sorted(root.glob("*/SKILL.md")) if root.is_dir() else []:
         text = f.read_text(encoding="utf-8")
         description, title, _ = parse(text)
-        found[f.parent.name] = {"text": text, "title": title or f.parent.name, "description": description}
+        parts = {}
+        for p in sorted(f.parent.glob("*.md")):
+            if p.name != "SKILL.md" and PART.match(p.stem):
+                part_text = p.read_text(encoding="utf-8")
+                parts[p.stem] = {"text": part_text, "title": parse(part_text)[1] or p.stem}
+        found[f.parent.name] = {"text": text, "title": title or f.parent.name, "description": description,
+                                "parts": parts}
     return found
 
 
@@ -63,17 +75,38 @@ def page(shell, name, entry):
     _, _, body = parse(entry["text"])
     html, _ = markdown.convert(body)
     text = f"/skills/{name}.md"
+    parts = entry.get("parts") or {}
+    listed = ("" if not parts else '<p class="muted">Parts of this skill, each read when the work reaches it: '
+              + " · ".join(f'<a href="/skills/{name}/{p}"><code>{p}</code></a> '
+                           f'(<a href="/skills/{name}/{p}.md">text</a>)' for p in parts) + "</p>")
     main = (f'<div class="wrap spec"><p class="entry-top"><a href="/skills/">Skills</a> · <code>{name}</code> · '
-            f'<a href="{text}">Plain text</a></p><article class="spec-body prose-like">{html}</article></div>')
+            f'<a href="{text}">Plain text</a></p>{listed}<article class="spec-body prose-like">{html}</article></div>')
     head = f'<link rel="alternate" type="text/markdown" href="{text}">'
     ai = chrome.for_ai(f"{chrome.base_url()}/skills/{name}.read")      # the text as a page with links (design §7.4)
     return shell(entry["title"], main, head=head, ai=ai, canonical=f"/skills/{name}", script="/page.js",
                  description=entry["description"][:300] or f"The {name} skill for agents.")
 
 
+def part_page(shell, name, part, entry):
+    """The page of one part of a skill, in the site's `shell`: the skill it belongs to above it."""
+    html, _ = markdown.convert(entry["text"])
+    text = f"/skills/{name}/{part}.md"
+    main = (f'<div class="wrap spec"><p class="entry-top"><a href="/skills/">Skills</a> · '
+            f'<a href="/skills/{name}"><code>{name}</code></a> · <code>{part}</code> · <a href="{text}">Plain text</a>'
+            f'</p><article class="spec-body prose-like">{html}</article></div>')
+    head = f'<link rel="alternate" type="text/markdown" href="{text}">'
+    ai = chrome.for_ai(f"{chrome.base_url()}/skills/{name}/{part}.read")
+    return shell(entry["title"], main, head=head, ai=ai, canonical=f"/skills/{name}/{part}", script="/page.js",
+                 description=f"A part of the {name} skill for agents: {part}.")
+
+
 def index(shell, cat):
+    def parts(n, e):
+        return ("" if not e.get("parts") else " <span class=\"muted\">Parts: " + ", ".join(
+            f'<a href="/skills/{n}/{p}"><code>{p}</code></a>' for p in e["parts"]) + ".</span>")
     rows = "".join(f'<li><a href="/skills/{n}"><code>{n}</code></a> {markdown.esc(e["title"])} '
-                   f'<span class="muted">(<a href="/skills/{n}.md">text</a>)</span></li>' for n, e in cat.items())
+                   f'<span class="muted">(<a href="/skills/{n}.md">text</a>)</span>{parts(n, e)}</li>'
+                   for n, e in cat.items())
     main = ('<div class="wrap prose"><h1>Skills</h1><p>The instructions an agent follows to write, submit, revise and '
             "review claimsets, from the claimset package. Each has a plain-text copy, for agents that fetch text. An "
             'author turning their own paper into a claimset starts at <a href="/convert">Convert your paper</a>.</p>'
@@ -218,7 +251,8 @@ def shown(base_url, cat=None):
 
 def paths(cat):
     """The skills' addresses, for the sitemap."""
-    return ["/skills/"] + [f"/skills/{n}" for n in cat]
+    return ["/skills/"] + [p for n, e in cat.items()
+                           for p in [f"/skills/{n}"] + [f"/skills/{n}/{part}" for part in e.get("parts") or {}]]
 
 
 def write(published_dir, shell, write_file, base_url, root=None, examples=None):
@@ -230,6 +264,9 @@ def write(published_dir, shell, write_file, base_url, root=None, examples=None):
     for name, entry in cat.items():
         write_file(out / "skills" / f"{name}.html", page(shell, name, entry))
         write_file(out / "skills" / f"{name}.md", entry["text"])
+        for part, p in entry["parts"].items():
+            write_file(out / "skills" / name / f"{part}.html", part_page(shell, name, part, p))
+            write_file(out / "skills" / name / f"{part}.md", p["text"])
     write_file(out / "skills" / "index.html", index(shell, cat))
     ex = Path(examples) if examples else examples_dir()
     example = (ex / EXAMPLE).read_text(encoding="utf-8") if (ex / EXAMPLE).exists() else None
@@ -248,6 +285,10 @@ def write(published_dir, shell, write_file, base_url, root=None, examples=None):
         write_file(out / "skills" / f"{name}.read.html",
                    specs.text_page(f"Skill {name}", entry["text"], f"{base}/skills/{name}",
                                    f"{base}/skills/{name}.md", base=base))
+        for part, p in entry["parts"].items():
+            write_file(out / "skills" / name / f"{part}.read.html",
+                       specs.text_page(f"Skill {name}, part {part}", p["text"], f"{base}/skills/{name}/{part}",
+                                       f"{base}/skills/{name}/{part}.md", base=base))
     return cat
 
 
@@ -256,12 +297,14 @@ PLANNING_URL = "https://github.com/entrylib/study-planning"
 
 
 def guide(name=None, section=None, root=None, spec_text=None, planning=None):
-    """The text the MCP tool `guide` returns: the list of skills; one skill; the specification, whole or one
-    numbered section (`3.4`, with its subsections); or EntryLib's good practice for planning a study
-    (`study_planning`)."""
+    """The text the MCP tool `guide` returns: the list of skills; one skill, or one part of it ('claimset-lab/
+    confirmation', or the skill's name with `section` the part); the specification, whole or one numbered section
+    (`3.4`, with its subsections); or EntryLib's good practice for planning a study (`study_planning`)."""
     cat = catalogue(root)
     if not name:
-        return ("Skills: " + ", ".join(cat) + ". Ask for one by name, or for name='specification' (optionally a "
+        with_parts = [f"{n} (parts: {', '.join(e['parts'])})" if e["parts"] else n for n, e in cat.items()]
+        return ("Skills: " + ", ".join(with_parts) + ". Ask for one by name, a part of one by name='SKILL/PART' "
+                "(claimset-lab/confirmation), or for name='specification' (optionally a "
                 "section such as '3.4'). Write a claimset only from these texts, never from memory. "
                 "name='study-planning' gives EntryLib's good practice for planning a study: which measure, test or "
                 "design fits a kind of study, and why, with its references.")
@@ -270,8 +313,19 @@ def guide(name=None, section=None, root=None, spec_text=None, planning=None):
     if name == "specification":
         text = spec_text if spec_text is not None else _spec()
         return _section(text, section) if section else text
+    name, _, part = name.partition("/")
     if name not in cat:
         raise KeyError(f"no skill {name}: the skills are {', '.join(cat)}, and 'specification'")
+    parts = cat[name]["parts"]
+    part = part or section
+    if part:
+        if part not in parts:
+            raise KeyError(f"the skill {name} has no part {part}"
+                           + (f": its parts are {', '.join(parts)}" if parts else ": it is one page"))
+        return parts[part]["text"]
+    if parts:
+        return (cat[name]["text"].rstrip("\n") + f"\n\n---\nThe other parts of this skill, each read when the work "
+                f"reaches it: {', '.join(parts)}. Ask for one with name='{name}/PART'.\n")
     return cat[name]["text"]
 
 

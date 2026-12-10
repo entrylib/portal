@@ -157,6 +157,7 @@ URL = re.compile(r"https?://[^\s<>\"'`)\]]+[^\s<>\"'`)\].,;:]")
 READ_PAGES = [
     (re.compile(r"^/(llms|convert|study-planning)\.txt$"), r"/\1.read"),
     (re.compile(r"^/(skills|study-planning)/([a-z0-9-]+)\.md$"), r"/\1/\2.read"),
+    (re.compile(r"^/skills/([a-z0-9-]+/[a-z0-9-]+)\.md$"), r"/skills/\1.read"),           # a part of a skill
     (re.compile(r"^/spec/([a-z][a-z/-]*)/parts/([A-Za-z0-9.-]+)\.md$"), r"/spec/\1/parts/\2"),
     (re.compile(r"^/spec/([a-z][a-z/-]*[a-z])\.md$"), r"/spec/\1.read"),
 ]

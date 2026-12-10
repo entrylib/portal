@@ -94,6 +94,11 @@
 		header_regexp User-Agent (?i)(ChatGPT-User|OAI-SearchBot|Claude-User|Claude-SearchBot|Perplexity-User|GoogleAgent-URLContext|Google-GeminiNotebook|Google-NotebookLM|MistralAI-User|DuckAssistBot|meta-externalfetcher|cohere-ai)
 	}
 	rewrite @assistant_guide /{re.guide.1}/{re.guide.2}.read.html
+	@assistant_skill_part {
+		path_regexp skillpart ^/skills/([a-z0-9-]+)/([a-z0-9-]+)\.md$
+		header_regexp User-Agent (?i)(ChatGPT-User|OAI-SearchBot|Claude-User|Claude-SearchBot|Perplexity-User|GoogleAgent-URLContext|Google-GeminiNotebook|Google-NotebookLM|MistralAI-User|DuckAssistBot|meta-externalfetcher|cohere-ai)
+	}
+	rewrite @assistant_skill_part /skills/{re.skillpart.1}/{re.skillpart.2}.read.html
 	@assistant_spec_part {
 		path_regexp specpart ^/spec/([a-z][a-z/-]*)/parts/([A-Za-z0-9.-]+)\.md$
 		header_regexp User-Agent (?i)(ChatGPT-User|OAI-SearchBot|Claude-User|Claude-SearchBot|Perplexity-User|GoogleAgent-URLContext|Google-GeminiNotebook|Google-NotebookLM|MistralAI-User|DuckAssistBot|meta-externalfetcher|cohere-ai)
@@ -142,7 +147,7 @@
 		@versioned path /site.css /page.js /claimset.css /fonts/fonts.css
 		header @versioned Cache-Control "public, max-age=31536000, immutable"
 		# Deferred, so that they replace the type file_server gives by the extension.
-		@markdown path /spec/*.md /skills/*.md /study-planning/*.md
+		@markdown path /spec/*.md /skills/*.md /skills/*/*.md /study-planning/*.md
 		@bibtex path *.bib
 		@ris path *.ris
 		header @markdown {
