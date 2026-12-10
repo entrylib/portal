@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "portal"
-version = "0.33.0"
+version = "0.33.1"
 description = "EntryLib: the registry where claimsets, studies written for LLM readers, become accountable entries."
 readme = "README.md"
 license = {text = "Apache-2.0"}
@@ -12,7 +12,7 @@ requires-python = ">=3.12"
 authors = [{name = "Claimset contributors"}]
 dependencies = [
   # EntryLib's pages for an entry (the write-up and the record), shared with `claimset preview` (design §7.1).
-  "entrylib-pages>=0.12.0",
+  "entrylib-pages>=0.12.2",
   # The claimset package is the single source of the format's rules: the portal calls it, never reimplements it.
   # From PyPI, not pinned: the portal works with whatever claimset it is given, at least portal.MIN_CLAIMSET. On the
   # server claimset is updated on its own, without rebuilding the portal (design §10).
