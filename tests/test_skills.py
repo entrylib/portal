@@ -303,7 +303,7 @@ def test_a_skill_in_parts_is_written_with_each_part(tmp_path):
     page = written["skills/claimset-lab/confirmation.html"]
     assert "Rehearse the plan" in page and 'href="/skills/claimset-lab"' in page
     assert 'href="/skills/claimset-lab/confirmation.md"' in page
-    assert "/skills/claimset-lab/confirmation.read" in written["skills/claimset-lab/confirmation.read.html"]
+    assert "/skills/claimset-lab/confirmation.md" in written["skills/claimset-lab/confirmation.read.html"]
     assert 'href="/skills/claimset-lab/sources"' in written["skills/claimset-lab.html"]    # the skill lists its parts
     assert 'href="/skills/claimset-lab/confirmation"' in written["skills/index.html"]
     assert "/skills/claimset-lab/confirmation" in skills.paths(cat)
