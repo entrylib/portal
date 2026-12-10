@@ -1,6 +1,6 @@
 """EntryLib: the portal where claimsets become entries."""
 
-__version__ = "0.33.0"
+__version__ = "0.33.1"
 
 #: The oldest claimset package the portal works with. There is no upper bound: newer releases are expected to
 #: accept everything older ones accepted.
