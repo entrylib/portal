@@ -311,19 +311,6 @@ def build(portal):
         text = _published(settings, concept, version, "txt")
         return reading_part(text, part) if part else text
 
-    # Remove on 2026-12-11: the old names, kept for one week after the rename (design §2, principle 8).
-    @server.tool()
-    def search_papers(q: str = "", licence: str | None = None, guarantor: str | None = None, limit: int = 10,
-                      offset: int = 0) -> dict:
-        """Deprecated: use search_entries, which this calls. This name is removed on 2026-12-11."""
-        return search_entries(q, licence, guarantor, limit, offset)
-
-    # Remove on 2026-12-11
-    @server.tool()
-    def get_paper(id: str, format: Literal["text", "json"] = "text", part: str | None = None) -> str:
-        """Deprecated: use get_entry, which this calls. This name is removed on 2026-12-11."""
-        return get_entry(id, format, part)
-
     @server.tool()
     def get_claim(id: str, format: Literal["text", "json"] = "text") -> str:
         """One claim with what it rests on (its definitions, evidence, warrants, limitations, the claims it depends
@@ -412,7 +399,7 @@ def build(portal):
     @server.tool()
     def submit(ctx: Context, claimset: dict | str | None = None, files: list[PackagedFile] | None = None,
                upload_id: str | None = None, package_url: str | None = None, package_with_consent: bool = False,
-               new_entry: bool = False, new_paper: bool = False) -> dict:
+               new_entry: bool = False) -> dict:
         """Submit a claimset; once it passes validation and the guarantor confirms, it becomes an entry. A claimset
         whose artefacts name files by a relative path (`files/results.csv`) is published with those files, so
         EntryLib needs its package; choose the first route that works for you:
@@ -435,12 +422,10 @@ def build(portal):
         correction: it names the entry's identifier in entry.id and says what changed and why in
         entry.correction_reason (paper.id and paper.correction_reason in a claimset of version 0.46 or earlier).
         EntryLib publishes no reviews yet, so there are no revisions to submit (claimset spec §9). Set new_entry only
-        for a different claimset whose title is the same as an entry the guarantor already has. new_paper is the
-        deprecated name of new_entry, removed on 2026-12-11."""
+        for a different claimset whose title is the same as an entry the guarantor already has."""
         path = _source(ctx, claimset, files, package_url, "submit", upload_id)
         try:
-            # Remove on 2026-12-11: new_paper, the old name of new_entry
-            out = portal.receive(path, _client_ip(ctx), new_entry or new_paper, package_with_consent)
+            out = portal.receive(path, _client_ip(ctx), new_entry, package_with_consent)
         except submissions.SubmissionError as exc:
             return {"error": str(exc), "errors": exc.errors, "warnings": exc.warnings}
         finally:

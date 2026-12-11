@@ -36,14 +36,13 @@ class TestDuplicates:
         assert r.status_code == 409 and concept in r.json()["error"] and "entry.id" in r.json()["error"]
         assert post(app_client, doc, new_entry="true").status_code == 201
 
-    def test_new_paper_is_still_new_entry(self, app_client):
-        """`new_paper`, the old name of `new_entry`, is accepted until 2026-12-11 (design §2, principle 8)."""
+    def test_new_paper_is_gone(self, app_client):
+        """`new_paper`, the old name of `new_entry`, was removed on 2026-12-11 (design §2, principle 8): it no longer
+        lets a duplicate through."""
         out, token = submit(app_client)
         sign_in(app_client, token)
         published_id(app_client, out["id"])
-        doc = example()
-        assert post(app_client, doc).status_code == 409
-        assert post(app_client, doc, new_paper="true").status_code == 201
+        assert post(app_client, example(), new_paper="true").status_code == 409
 
     def test_a_pending_one_does_not_block_and_consent_checks_again(self, app_client):
         first, token1 = submit(app_client)
@@ -53,7 +52,7 @@ class TestDuplicates:
         assert r.status_code == 409 and "already confirmed" in r.text
         assert app_client.get(f"/api/submissions/{first['id']}").json()["state"] == "pending"
 
-    def test_new_paper_skips_the_check_at_consent(self, app_client):
+    def test_new_entry_skips_the_check_at_consent(self, app_client):
         _, token1 = submit(app_client)
         r = post(app_client, example(), new_entry="true")
         token2 = r.json()["consent"][0]["consent_url"].rsplit("/", 1)[-1]

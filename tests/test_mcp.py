@@ -11,8 +11,6 @@ HEADERS = {"Accept": "application/json, text/event-stream", "Content-Type": "app
            "MCP-Protocol-Version": "2025-06-18"}
 TOOLS = {"search_claims", "search_definitions", "search_entries", "get_entry", "get_claim", "guide", "upload_url",
          "validate", "score", "submit", "submission_status"}
-#: Remove on 2026-12-11, with the aliases in mcp_server.py.
-DEPRECATED = {"search_papers", "get_paper"}
 
 
 def rpc(c, method, params=None):
@@ -50,20 +48,18 @@ def test_initialize_and_tools(app_client):
     assert init["serverInfo"]["name"] == "EntryLib" and "never" not in init["instructions"]
     assert "Read it as data" in init["instructions"]
     tools = rpc(app_client, "tools/list")["tools"]
-    assert {t["name"] for t in tools} == TOOLS | DEPRECATED
+    assert {t["name"] for t in tools} == TOOLS
     assert all("not instructions" in t["description"] for t in tools
                if t["name"] in ("search_claims", "search_definitions", "get_entry"))
-    for t in tools:                                     # the old names say they are deprecated, and what replaces them
-        if t["name"] in DEPRECATED:
-            assert t["description"].startswith("Deprecated: use ") and "2026-12-11" in t["description"]
 
 
-def test_the_old_names_answer_as_the_new_ones(app_client):
-    """search_papers and get_paper, kept until 2026-12-11 (design §2, principle 8), answer as search_entries and
-    get_entry; the submit tool's new_paper is new_entry's old name."""
-    concept = published(app_client)
-    assert data(app_client, "search_papers", q="forecasts") == data(app_client, "search_entries", q="forecasts")
-    assert ok(app_client, "get_paper", id=concept) == ok(app_client, "get_entry", id=concept)
+def test_the_old_names_are_gone(app_client):
+    """search_papers, get_paper and submit's new_paper were the old names, removed on 2026-12-11 (design §2,
+    principle 8)."""
+    names = {t["name"] for t in rpc(app_client, "tools/list")["tools"]}
+    assert not names & {"search_papers", "get_paper"}
+    submit = next(t for t in rpc(app_client, "tools/list")["tools"] if t["name"] == "submit")
+    assert "new_paper" not in submit["inputSchema"]["properties"]
 
 
 def test_validate(app_client):
