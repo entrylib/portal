@@ -235,7 +235,7 @@ def test_one_word_for_what_readers_see():
     source = ("published paper", "a paper they wrote", "that paper", "a paper published", "paper's finding",
               "your paper", "a paper published elsewhere",
               "a paper you have written")
-    for name in ("about.html", "home.html", "how-to-judge.html", "removal.html", "privacy.html"):
+    for name in ("about.html", "home.html", "how-to-judge.html", "removal.html", "privacy.html", "terms.html"):
         text = " ".join((pages / name).read_text().split())
         for phrase in source:
             text = text.replace(phrase, "")

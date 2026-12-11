@@ -145,17 +145,32 @@ def test_the_requests_ask_for_the_byline_order():
 
 
 
-def test_the_requests_keep_the_papers_order_and_propose_its_subfield(tmp_path):
-    """What an author's assistant is asked on /convert follows the format (claimset §3.1, §3.2): the paper's
-    sections and the order of its definitions are kept, the subfield is proposed and told to the author (EntryLib
-    refuses a submission without one), and the summary may have 250 words."""
+def test_the_requests_name_each_step_and_where_its_rule_is(tmp_path):
+    """Design §7.4, *Skills* (decided 10 December 2026): /convert asks an author's assistant for the steps it most
+    often misses, in order, each with the section of the skill that holds its rule, and restates no rule, so that a
+    weaker model has a list to work through and no second copy of a rule to diverge from the skill."""
     cat = skills.catalogue()
-    for text in (skills.short(BASE, cat), skills.request(BASE, cat), skills.message(BASE, cat)):
-        assert "Its sections become the claimset's sections: the paper's headings, in its words" in text
-        assert "the section that holds its evidence, never under the abstract, introduction or conclusion" in text
-        assert "list the definitions in the order the paper introduces them" in text
+    pointers = ("(claimset-from-paper, section 2, *Ask the author*)", "(claimset-from-paper, *Non-negotiable rules*)",
+                "(claimset-from-paper, section 3, *Contributors*)",
+                "(claimset-from-paper, section 4, *Keep the paper's order*)", "(claimset-submit, *Classification*)",
+                "claimset-submit's *Writing the text*", "(claimset-from-paper, section 3, `study.summary`)",
+                "(claimset-from-paper, section 4, *Check with the author*)")
+    skill = {n: cat[n]["text"] for n in (skills.FROM_PAPER, skills.SUBMIT)}
+    for text in (skills.short(BASE, cat), skills.request(BASE, cat)):
+        text = " ".join(text.split())
+        for pointer in pointers:
+            assert pointer in text, pointer
+        assert text.index(pointers[0]) < text.index(pointers[-1]) < text.index("submit only when I say so")
         assert "Propose the paper's subfield" in text and "tell me its name" in text
-        assert "at most 250 words" in text and "150 words" not in text
+        for detail in ("250 words", "subheadings", "Its sections become", "DOI's record"):   # said in the skills only
+            assert detail not in text, detail
+    sections = {"claimset-from-paper": ("## 2. Ask the author", "**Contributors**", "**Keep the paper's order**",
+                                        "study.summary", "## 4. Check with the author", "## Non-negotiable rules"),
+                "claimset-submit": ("**Classification**", "Writing the text")}
+    for name, section in ((n, x) for n, xs in sections.items() for x in xs):
+        assert section in skill[name], (name, section)                  # every pointer leads to a real section
+    message = skills.message(BASE, cat)
+    assert "at most 250 words" in message and "subheadings" in message  # the skills it carries say it
     llms = reading.llms_txt(BASE)
     assert "`study.sections`" in llms and "what the study is about first, defined in full" in llms
 
@@ -275,3 +290,57 @@ def test_the_lines_people_paste_name_every_text_the_assistant_needs():
     for name in planning.catalogue()["guides"]:
         assert f"{BASE}/study-planning/{name}.read" in plan
     assert f'id="plan-line">{plan}</p>' in site.fixed_page("lab", BASE)
+
+
+PART = ("# Keeping a lab record: confirmation and finishing\n\nA part of the claimset-lab skill.\n\n"
+        "## Rehearse the plan\n")
+
+
+def with_parts(tmp):
+    """A package whose lab skill comes in parts (design §7.4, *Skills*): Markdown files beside its SKILL.md."""
+    root, examples = fake(tmp, names=("claimset-from-paper", "claimset-submit", "claimset-lab"))
+    (root / "claimset-lab" / "confirmation.md").write_text(PART, encoding="utf-8")
+    (root / "claimset-lab" / "sources.md").write_text("# Sources\n\nBody.\n", encoding="utf-8")
+    return root, examples
+
+
+def test_a_skill_in_parts_is_written_with_each_part(tmp_path):
+    root, examples = with_parts(tmp_path)
+    out, written = tmp_path / "out", {}
+
+    def write_file(path, text):
+        written[Path(path).relative_to(out).as_posix()] = text
+
+    cat = skills.write(out, site.shell, write_file, BASE, root=root, examples=examples)
+    assert list(cat["claimset-lab"]["parts"]) == ["confirmation", "sources"]
+    assert cat["claimset-submit"]["parts"] == {}
+    assert written["skills/claimset-lab/confirmation.md"] == PART
+    page = written["skills/claimset-lab/confirmation.html"]
+    assert "Rehearse the plan" in page and 'href="/skills/claimset-lab"' in page
+    assert 'href="/skills/claimset-lab/confirmation.md"' in page
+    assert "/skills/claimset-lab/confirmation.md" in written["skills/claimset-lab/confirmation.read.html"]
+    assert 'href="/skills/claimset-lab/sources"' in written["skills/claimset-lab.html"]    # the skill lists its parts
+    assert 'href="/skills/claimset-lab/confirmation"' in written["skills/index.html"]
+    assert "/skills/claimset-lab/confirmation" in skills.paths(cat)
+    assert "/skills/claimset-submit/" not in "".join(skills.paths(cat))
+
+
+def test_guide_gives_a_part(tmp_path):
+    root, _ = with_parts(tmp_path)
+    assert skills.guide("claimset-lab/confirmation", root=root) == PART
+    assert skills.guide("claimset-lab", "confirmation", root=root) == PART
+    assert skills.guide("claimset-lab", root=root) == SKILL.format(n="claimset-lab")     # as the package ships it
+    assert skills.guide("claimset-submit", root=root) == SKILL.format(n="claimset-submit")
+    assert "claimset-lab (parts: confirmation, sources)" in skills.guide(root=root)
+    with pytest.raises(KeyError, match="its parts are confirmation, sources"):
+        skills.guide("claimset-lab/plans", root=root)
+    with pytest.raises(KeyError, match="it is one page"):
+        skills.guide("claimset-submit/plans", root=root)
+
+
+def test_an_assistant_asking_for_a_part_gets_its_page():
+    assert specs.read_href(f"{BASE}/skills/claimset-lab/confirmation.md", BASE) == \
+        f"{BASE}/skills/claimset-lab/confirmation.read"
+    caddy = (Path(__file__).resolve().parent.parent / "deploy" / "Caddyfile").read_text()
+    assert "rewrite @assistant_skill_part /skills/{re.skillpart.1}/{re.skillpart.2}.read.html" in caddy
+    assert "/skills/*/*.md" in caddy

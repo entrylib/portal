@@ -9,6 +9,7 @@ import asyncio
 import contextlib
 import ipaddress
 import logging
+import os
 import re
 import tempfile
 import urllib.parse
@@ -17,7 +18,7 @@ from importlib import resources
 from pathlib import Path
 
 import claimset
-from fastapi import Body, FastAPI, Query, Request
+from fastapi import Body, FastAPI, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -230,6 +231,15 @@ def create_app(settings=None, pool=None, run_expiry=True, orcid=None, publisher=
             return JSONResponse({"detail": exc.detail}, status_code=exc.status_code, headers=exc.headers)
         return HTMLResponse(site.not_found_page(), status_code=404)
 
+    @app.get("/.well-known/openai-apps-challenge", include_in_schema=False)
+    def openai_apps_challenge():
+        """The token by which OpenAI verifies that the MCP server's domain is ours, before listing it in ChatGPT's
+        directory (design §7.3): OPENAI_APPS_CHALLENGE, as OpenAI gives it; nothing when it is unset."""
+        token = os.environ.get("OPENAI_APPS_CHALLENGE", "").strip()
+        if not token:
+            raise StarletteHTTPException(status_code=404)
+        return Response(token, media_type="text/plain")
+
     @app.get("/healthz", include_in_schema=False)
     def healthz():
         """Liveness and readiness: the app runs and the database answers."""
@@ -379,8 +389,7 @@ def create_app(settings=None, pool=None, run_expiry=True, orcid=None, publisher=
             path.unlink(missing_ok=True)
 
     @app.post("/api/submissions", status_code=201, tags=["submissions"])
-    async def submit(request: Request, new_entry: bool = False, package_with_consent: bool = False,
-                     new_paper: bool = Query(False, deprecated=True)):
+    async def submit(request: Request, new_entry: bool = False, package_with_consent: bool = False):
         """Submit a claimset file (JSON) or a submission package (BagIt zip, `claimset package`) as the request body:
         `curl --data-binary @claimset.zip -H 'Content-Type: application/zip' <portal>/api/submissions`.
 
@@ -391,16 +400,14 @@ def create_app(settings=None, pool=None, run_expiry=True, orcid=None, publisher=
 
         A new version of an entry names the entry's identifier in `entry.id` (`paper.id` in a claimset of version
         0.46 or earlier). A new claimset with the same title and guarantor as an entry already on EntryLib is refused
-        (409) unless `new_entry=true` says it is a different one (`new_paper`, its deprecated name, is accepted until
-        2026-12-11). A claimset file whose artefacts name files by relative path is refused alone (rule 70), unless
-        `package_with_consent=true`: it then waits for its package, which the guarantor attaches on the consent page
-        before confirming (design §4.4)."""
+        (409) unless `new_entry=true` says it is a different one. A claimset file whose artefacts name files by
+        relative path is refused alone (rule 70), unless `package_with_consent=true`: it then waits for its package,
+        which the guarantor attaches on the consent page before confirming (design §4.4)."""
         try:
             path, _ = await _save_body(request, uploads)
         except UploadTooLarge:
             return _error(413, f"larger than {submissions.MAX_UPLOAD_BYTES} bytes")
-        # Remove on 2026-12-11: new_paper, the old name of new_entry
-        return await _receive(path, request, new_entry or new_paper, package_with_consent)
+        return await _receive(path, request, new_entry, package_with_consent)
 
     async def _put_upload(token, request):
         """The file sent to an upload address (design §4.4)."""
@@ -438,8 +445,7 @@ def create_app(settings=None, pool=None, run_expiry=True, orcid=None, publisher=
         return await _put_upload(token, request)
 
     @app.post("/api/submissions/from-url", status_code=201, tags=["submissions"])
-    async def submit_from_url(request: Request, url: str = Body(..., embed=True), new_entry: bool = False,
-                              new_paper: bool = Query(False, deprecated=True)):
+    async def submit_from_url(request: Request, url: str = Body(..., embed=True), new_entry: bool = False):
         """Submit a package or a claimset file deposited at a public https URL (Zenodo, GitHub, a repository):
         `{"url": "https://..."}`. The portal fetches it (at most 210 MB, 5 redirects, 120 seconds) and checks it as
         an upload. The response is that of POST /api/submissions."""
@@ -450,8 +456,7 @@ def create_app(settings=None, pool=None, run_expiry=True, orcid=None, publisher=
                                 headers={"Retry-After": "60"})
         except fetch.FetchError as exc:
             return _error(422, f"cannot fetch the URL: {exc}")
-        # Remove on 2026-12-11: new_paper, the old name of new_entry
-        return await _receive(path, request, new_entry or new_paper)
+        return await _receive(path, request, new_entry)
 
     @app.get("/consent/callback", response_class=HTMLResponse, include_in_schema=False)
     async def consent_callback(state: str = "", code: str = "", error: str = ""):
