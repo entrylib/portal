@@ -57,12 +57,15 @@ def test_fixed_pages_and_assets_at_start(env):
     ctx, _ = env
     out = ctx["published_dir"]
     indexer.refresh_if_claimset_changed(ctx["conn"], None, out, BASE, "0.40.1")
-    for name in ("lab", "about", "agents", "privacy"):
+    for name in ("lab", "about", "agents", "privacy", "terms"):
         page = (out / f"{name}.html").read_text()
         assert page.startswith("<!doctype html>") and "{base}" not in page, name
         assert '<script src="/page.js' in page, name               # the contents' bar on a phone; copy buttons
     assert "This website was created by Claude Opus 5.5." in (out / "about.html").read_text()
     assert f"{BASE}/mcp" in (out / "agents.html").read_text()
+    terms = (out / "terms.html").read_text()                  # for assistants' directories (design §7.4)
+    assert "Terms of use" in terms and 'href="/privacy"' in terms and 'href="/removal"' in terms
+    assert 'href="/terms"' in (out / "about.html").read_text()              # in every page's footer
     assert (out / "site.css").exists() and ".cs-toc" in (out / "claimset.css").read_text()
     assert (out / "fonts" / "fonts.css").exists() and (out / "img" / "orcid.svg").exists()
     assert (out / "spec" / "claimset.md").exists() and "Specifications" in (out / "spec" / "index.html").read_text()

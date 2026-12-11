@@ -35,7 +35,7 @@ BUTTON = ' class="button"'
 CARET = ('<svg class="caret" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" focusable="false">'
          '<path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>')
 FOOTER = [("/about", "About"), ("/submissions", "Your submissions"),
-          ("/privacy", "Privacy"),
+          ("/privacy", "Privacy"), ("/terms", "Terms"),
           ("/removal", "Removal requests"), ("/spec/", "Specification"), ("/llms.txt", "llms.txt, for AI agents"),
           (SOURCE_CODE, "Source code"), (f"mailto:{CONTACT}", CONTACT)]
 
