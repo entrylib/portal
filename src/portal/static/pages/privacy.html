@@ -7,8 +7,8 @@ long.</p>
 Contact: <a href="mailto:mail@entrylib.org">mail@entrylib.org</a>.</p>
 
 <h2>Reading the site</h2>
-<p>The site sets no cookies, runs no analytics and loads nothing from other sites: its fonts and images are served from
-entrylib.org. Your IP address is used, in memory only, to apply the limits on how often one address may search or
+<p>Reading the site sets no cookies, and the site runs no analytics and loads nothing from other sites: its fonts and
+images are served from entrylib.org. Your IP address is used, in memory only, to apply the limits on how often one address may search or
 submit. The site is served through Cloudflare, which processes requests on our behalf to protect the site and deliver
 it.</p>
 
@@ -23,6 +23,10 @@ stored with it while it waits, to limit how many submissions one address can hol
 is published, refused or expires. The record that a submission existed is deleted 14 days after it closes.</p>
 <p>When a guarantor confirms, they sign in with ORCID. EntryLib receives their ORCID iD and name from ORCID, to check
 that the person confirming is the guarantor the claimset names, and records that they confirmed and when.</p>
+<p>Signing in with ORCID (to confirm, at Your submissions, or to retract or remove an entry) sets one cookie,
+<code>entrylib_session</code>, which keeps you signed in for 8 hours. It holds a random token and nothing else; EntryLib
+stores only a hash of the token, with your ORCID iD and name, and deletes them when you sign out or the 8 hours end.
+The cookie is needed for signing in to work, and is used for nothing else.</p>
 
 <h2>Retraction and removal requests</h2>
 <p>A guarantor who retracts or removes an entry signs in with ORCID; the notice names them, with their ORCID iD. If you
