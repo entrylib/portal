@@ -88,7 +88,6 @@ submissions by URL an hour. Over a limit the answer is 429 with Retry-After: wai
 - {base}/mcp: an MCP server (Streamable HTTP, no sign-in) with the tools search_claims, search_definitions,
   search_entries, get_entry,
   get_claim, guide, upload_url, validate, score, submit and submission_status. It does what this file describes.
-  search_papers and get_paper, the old names of search_entries and get_entry, still work until 11 December 2026.
 
 ## Write a claimset
 
@@ -167,8 +166,7 @@ submissions by URL an hour. Over a limit the answer is 429 with Retry-After: wai
   submitted like any claimset, and is confirmed by the same guarantor. A revision, with a response, answers review
   comments (claimset spec §9); EntryLib publishes no reviews yet, so it takes no revisions. A new
   claimset with the same title and guarantor as an entry already published is refused as a duplicate, unless
-  `new_entry=true` (a query parameter) says it is a different study. `new_paper=true`, its old name, is accepted
-  until 11 December 2026.
+  `new_entry=true` (a query parameter) says it is a different study.
 """
 
 

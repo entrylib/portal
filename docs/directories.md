@@ -68,9 +68,6 @@ Every tool has a title and annotations (design §7.3). None destroys anything.
 | `upload_url` | Get an upload address | no: issues a single-use address for 2 hours | no |
 | `submit` | Submit a claimset | no: holds a submission for its guarantor, 48 hours | yes (a `package_url` it is given) |
 
-`search_papers` and `get_paper`, the old names of `search_entries` and `get_entry`, are removed on 2026-12-11: list
-the server after that date, or leave them out of the form.
-
 ## Data handling (for the forms' privacy questions)
 
 - Reading stores nothing. The client's IP address is used in memory only, for rate limits.
