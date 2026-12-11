@@ -65,6 +65,11 @@ def test_fixed_pages_and_assets_at_start(env):
     assert f"{BASE}/mcp" in (out / "agents.html").read_text()
     terms = (out / "terms.html").read_text()                  # for assistants' directories (design §7.4)
     assert "Terms of use" in terms and 'href="/privacy"' in terms and 'href="/removal"' in terms
+    for words in ("Signing in with ORCID", "Retraction", "Removal", "revoked", "suspend an ORCID iD",
+                  "last changed on"):
+        assert words in terms, words
+    privacy = (out / "privacy.html").read_text()                # the one cookie is named: signing in sets it
+    assert "entrylib_session" in privacy and "Reading the site sets no cookies" in privacy
     assert 'href="/terms"' in (out / "about.html").read_text()              # in every page's footer
     assert (out / "site.css").exists() and ".cs-toc" in (out / "claimset.css").read_text()
     assert (out / "fonts" / "fonts.css").exists() and (out / "img" / "orcid.svg").exists()
