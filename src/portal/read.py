@@ -19,18 +19,18 @@ from . import scores as score_data
 
 PAGE = 50
 TYPES = ["descriptive", "associational", "causal", "mechanistic", "predictive", "interpretive", "formal",
-         "methodological"]
+         "methodological", "prescriptive"]                               # prescriptive: claimset v0.51, 2026-12-19
 NOVELTY = {"no_prior_found": "New", "extension": "Extends", "replication": "Replicates", "refutation": "Refutes",
            "synthesis": "Summarises"}                                   # claimset v0.43
 #: What a claim rests on, its level-1 tag (design §7.4, *Tags*; entrylib-pages `tag_of`), as Read filters claims by it
 #: (the parameter `planning`). A test with deviations from its plan is listed with the tests.
 PLANNING = {"test": "Confirmatory test", "measurement": "Confirmatory measurement", "exploratory": "Exploratory",
-            "proof": "Proof", "argument": "Argument"}
+            "proof": "Proof", "argument": "Argument", "choice": "Design choice"}
 #: The filter's values until 9 December 2026 (the file's `planning`): links made then still work.
 OLD_PLANNING = {"confirmatory": "test", "planned_estimate": "measurement"}
 #: Each value's level-1 tags, and its condition on the index's columns.
 PLANNING_TAGS = {"test": ("test", "deviations"), "measurement": ("measurement",), "exploratory": ("exploratory",),
-                 "proof": ("proof",), "argument": ("argument",)}
+                 "proof": ("proof",), "argument": ("argument",), "choice": ("choice",)}
 _PLANNED = "('confirmatory', 'confirmatory_with_deviations', 'planned_estimate')"
 PLANNING_SQL = {
     "test": "c.planning IN ('confirmatory', 'confirmatory_with_deviations') AND coalesce(c.type, '') <> 'formal'",
@@ -38,6 +38,7 @@ PLANNING_SQL = {
     "exploratory": "c.planning = 'exploratory' AND coalesce(c.type, '') NOT IN ('formal', 'interpretive')",
     "proof": "c.type = 'formal'",
     "argument": f"c.type = 'interpretive' AND coalesce(c.planning, '') NOT IN {_PLANNED}",
+    "choice": "c.type = 'prescriptive'",
 }
 BANDS = {b: f"{w} ({r})" for (b, w), r in zip(score_html.BANDS.items(), ("80+", "60–79", "under 60"), strict=True)}
 #: Newest first by default: sorted by score, the library reads as a league table (UX audit, 11 November 2026).

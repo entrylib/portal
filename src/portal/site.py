@@ -1261,7 +1261,7 @@ SUPPORT_NOTE = (f"{score_html.NAME} (0–100) says how well a claim is backed by
 EXAMPLE_STATEMENT, EXAMPLE_LIMITATION, EXAMPLE_CHIPS = 150, 80, 3
 #: What Read lists claims by, a claim's level-1 tag (design §7.4, *Tags*; read.RESTS_ON), as the value of its filter.
 READ_TAGS = {"test": "test", "deviations": "test", "measurement": "measurement", "exploratory": "exploratory",
-             "proof": "proof", "argument": "argument"}
+             "proof": "proof", "argument": "argument", "choice": "choice"}
 
 
 def _example_entry(docs):
