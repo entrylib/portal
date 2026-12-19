@@ -123,6 +123,8 @@ def test_correction(env):
     assert p["status_notice"]["issued_by"] == f"{g['name']} (ORCID {g['orcid']})"
     assert p["changes"] and all(ch["reason"] == doc["entry"]["correction_reason"] for ch in p["changes"])
     assert any(cid in ch["path"] or "/claims/0" in ch["path"] for ch in p["changes"])
+    if tuple(map(int, doc["schema_version"].split("."))) >= (0, 51):   # claimset §3.1, from v0.51: no values
+        assert all("value" not in ch for ch in p["changes"])
 
     out = ctx["published_dir"] / "p"
     assert json.loads((out / "2026.000001.json").read_text())["entry"]["version"] == 2
