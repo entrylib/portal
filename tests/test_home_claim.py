@@ -125,6 +125,12 @@ def test_each_tag_opens_what_it_means():
     c.update(type="formal", support=[{"kind": "formal_proof", "evidence": "E1"}])
     box = site.claim_example([d])
     assert ">proof</a>" in box and ">proved</a>" not in box                     # the kind is not said twice
+    c.update(type="prescriptive", support=[{"kind": "argument"}], alternatives=[{"option": "x", "reason": "y"}])
+    c.pop("hypothesis", None)
+    c.pop("planning", None)
+    box = site.claim_example([d])
+    assert ">choice</a>" in box and "Chosen over 1 alternative." in box     # a design choice (claimset v0.51)
+    assert 'href="/read?view=claims&amp;planning=choice">Claims like this' in box
 
 
 def test_formulae_are_rendered_and_never_cut():
