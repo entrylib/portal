@@ -177,7 +177,12 @@ def prepare(source, *, conn, registry, store, classifier, today=None, concept=No
             p["status_notice"] = {"date": today.isoformat(), "reason_code": "correction", "statement": reason,
                                   "issued_by": (f"{who[0][1]} (ORCID {who[0][0]})" if who and who[0][1]
                                                 else f"ORCID {who[0][0]}" if who else "platform")}
-            changes = [{**op, "reason": reason} for op, _ in raw_patch(previous, published)]
+            # without values from claimset v0.51 (§3.1): the two versions are both published, and a correction that
+            # replaced a long table repeated it whole; an older package writes them as before
+            ops = raw_patch(previous, published)
+            recorded = getattr(claimset.revision, "recorded_changes", None)
+            ops = recorded(ops, published) if callable(recorded) else [op for op, _ in ops]
+            changes = [{**op, "reason": reason} for op in ops]
             if not changes:
                 raise PublishError("the correction changes nothing in the claimset")
             p["changes"] = changes

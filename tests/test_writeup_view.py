@@ -173,7 +173,8 @@ def test_evidence_under_a_computed_claim():
     c4 = sections["claims"][sections["claims"].index('id="C4"'):]
     assert '>evidence</a>' not in c4[:c4.index("</h3>")]                  # no tag for the kind of support
     assert 'data-gallery="gal-E4"' in c4 and "/f/files/first.png" in c4 and "third.png" not in c4   # the cited row's
-    assert 'id="E4.T1"' in c4                                           # the table it cites
+    assert 'id="E4.T1-part1"' in c4                                     # the row it cites of its table (§7.4)
+    assert 'Row r1 of ' in c4 and 'record#E4.T1">the whole table in the record</a>' in c4
     assert '<a href="/p/2026.000099/record#E4">E4 in the record</a>' in c4
     assert 'id="gal-E4"' in out["extra"] and out["extra"].count('id="gal-E4"') == 1
 
@@ -183,8 +184,9 @@ def test_a_table_is_open_only_when_small_and_of_the_claims_main_evidence():
     10 rows stays open; a longer one, or one of other evidence, starts closed under a line with its ID, description
     and size."""
     c4 = article(site.writeup_page(proofs(), base_url=BASE, listing=[{"version": 1}]), "C4")
-    assert '<div class="cs-table" id="E4.T1">' in c4 and "cs-table-fold" not in c4
+    assert '<div class="cs-table" id="E4.T1-part1">' in c4 and "cs-table-fold" not in c4
     doc = proofs()
+    doc["claims"][3]["support"][0]["results"] = ["E4.T1"]               # the whole table
     doc["evidence"][3]["tables"][0]["rows"] = [{"id": f"r{i}", "label": [f"case {i}"], "values": [i]}
                                                for i in range(1, 17)]
     c4 = article(site.writeup_page(doc, base_url=BASE, listing=[{"version": 1}]), "C4")
@@ -208,7 +210,7 @@ def test_figures_belong_to_their_evidence_before_its_tables():
     head = page[:page.index('class="pv-opening"')]
     assert "<img" not in head and "<figure" not in head                  # the page opens with its header, no images
     c4 = article(page, "C4")
-    assert "first.png" in c4 and c4.index("<figure") < c4.index('id="E4.T1"')     # the figure, then the table
+    assert "first.png" in c4 and c4.index("<figure") < c4.index('id="E4.T1-part1"')   # the figure, then the table
     record = site.claimset_page(proofs(), base_url=BASE, listing=listing)
     e4 = record[record.index('<div class="cs-item cs-evidence" id="E4">'):]
     assert e4.index("<figure") < e4.index('id="E4.T1"')
