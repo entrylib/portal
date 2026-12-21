@@ -2131,12 +2131,29 @@ def write_fixed(published_dir, base_url):
     changed = [n for n, text in texts.items() if before.get(f"{n}.md") != text]
     if changed:                                              # a new claimset's skills: tell search engines (IndexNow)
         indexnow.notify([f"{base_url}/skills/{n}" for n in changed] + [f"{base_url}/sitemap.xml"], base_url)
-    before = {f.name: f.read_text(encoding="utf-8") for f in (published_dir / "study-planning").glob("*.md")}
+    write_planning(published_dir, base_url)
+
+
+def write_planning(published_dir, base_url):
+    """The study-planning guides, from their repository (planning.py), with /study-planning.txt; search engines are
+    told of the guides that changed (IndexNow)."""
+    published_dir = Path(published_dir)
+    folder = published_dir / "study-planning"
+    before = {f.relative_to(folder).as_posix(): f.read_text(encoding="utf-8") for f in folder.rglob("*.md")}
     guides = planning.write(published_dir, shell, _write, base_url)["guides"]
     changed = [n for n, e in guides.items() if before.get(f"{n}.md") != e["text"]]
-    if changed:                                              # a new claimset's guides: tell search engines too
+    if changed:                                              # new guides: tell search engines too
         indexnow.notify([f"{base_url}/study-planning/{n}" for n in changed] + [f"{base_url}/sitemap.xml"], base_url)
 
+
+def refresh_planning(published_dir, base_url):
+    """Write the study-planning guides again when their repository has moved on since they were written (the app's
+    periodic round): the claimset package asks the repository at most once an hour. Returns whether it wrote."""
+    commit = planning.catalogue()["source"].get("commit")
+    if not commit or commit == planning.written_commit(published_dir):
+        return False
+    write_planning(published_dir, base_url)
+    return True
 
 
 def preview_page(doc, *, base_url, bar, statement, scores=None, title="Confirm a submission", view="write-up",

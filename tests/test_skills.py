@@ -130,10 +130,10 @@ def test_guide_without_a_copy_of_good_practice_points_to_the_repository():
     assert skills.PLANNING_URL in text and "study-planning/prediction" in text
 
 
-def test_guide_reads_the_copy_the_installed_claimset_carries():
+def test_guide_reads_the_guides_through_the_installed_claimset():
     bundle = pytest.importorskip("claimset.bundle")
-    if not hasattr(bundle, "study_planning"):
-        pytest.skip("the installed claimset carries no study-planning")
+    if not hasattr(bundle, "study_planning_dir"):
+        pytest.skip("the installed claimset reads no repository of guides (before 0.51.4)")
     text = skills.guide("study-planning/prediction", "mean-forecasts")
     assert "## mean-forecasts" in text and "## References" in text
 
@@ -287,8 +287,8 @@ def test_the_lines_people_paste_name_every_text_the_assistant_needs():
     plan = planning.line(BASE)
     assert plan.startswith(f"Help me plan a study before we run it, following {BASE}/study-planning.read")
     assert plan.endswith(skills.IF_NOT_OPENED)
-    for name in planning.catalogue()["guides"]:
-        assert f"{BASE}/study-planning/{name}.read" in plan
+    routes = [n for n, e in planning.catalogue()["guides"].items() if e["kind"] == "routes"]
+    assert routes and all(f"{BASE}/study-planning/{name}.read" in plan for name in routes)
     assert f'id="plan-line">{plan}</p>' in site.fixed_page("lab", BASE)
 
 
@@ -342,5 +342,5 @@ def test_an_assistant_asking_for_a_part_gets_its_page():
     assert specs.read_href(f"{BASE}/skills/claimset-lab/confirmation.md", BASE) == \
         f"{BASE}/skills/claimset-lab/confirmation.read"
     caddy = (Path(__file__).resolve().parent.parent / "deploy" / "Caddyfile").read_text()
-    assert "rewrite @assistant_skill_part /skills/{re.skillpart.1}/{re.skillpart.2}.read.html" in caddy
+    assert "rewrite @assistant_skill_part /{re.skillpart.1}/{re.skillpart.2}/{re.skillpart.3}.read.html" in caddy
     assert "/skills/*/*.md" in caddy
