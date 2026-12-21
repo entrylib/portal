@@ -684,7 +684,14 @@ def create_app(settings=None, pool=None, run_expiry=True, orcid=None, publisher=
                 who = consent.session(conn, request.cookies.get(SESSION_COOKIE))
                 if who is None:
                     return None
-                return consent.say(conn, who[0], concept, state, roles, form.get("note"))
+                done = consent.say(conn, who[0], concept, state, roles, form.get("note"))
+                if done:                                    # its pages mark what they said: draw them again
+                    row = conn.execute("SELECT folder FROM entries WHERE concept_id = %s", (concept,)).fetchone()
+                    if not publisher_ctx:
+                        publisher_ctx.update(publisher or _publisher(settings))
+                    indexer.write_static(conn, publisher_ctx["registry"], row[0], settings.published_dir,
+                                         settings.base_url, index=False, force=False)
+                return done
         if state == "?":
             return _page(site.message_page("Not understood", "Choose confirm, decline or withdraw.",
                                            ("/submissions", "Your submissions")), 400)

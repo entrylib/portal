@@ -796,7 +796,7 @@ def for_ai(doc, base_url, current=True, cid=None):
 
 
 def claimset_page(doc, *, base_url, listing, lab=None, file_url=None, current=None, ref_text=None, scores=None,
-                  cited=None):
+                  cited=None, named=None):
     """The record of one version of an entry. `listing`: its versions (versions.json entries); `lab`: {copy,
     summary} when the registry holds its lab record; `current`: the claimset's current version number; `scores`: its
     scores (scores.compute), or None to show "–"; `cited`: what the site knows of the entries it cites claims and
@@ -805,7 +805,7 @@ def claimset_page(doc, *, base_url, listing, lab=None, file_url=None, current=No
     key, n = ids.url_key(p["id"]), p.get("version")
     shown = derived(doc)                                # read once for the page's parts (entrylib_pages.derived)
     parts = render(shown, file_url, ref_text, scores, claim_pages(doc) if not current or current == n else (),
-                   cited=cited)
+                   cited=cited, named=named if not current or current == n else None)
     origin = parts["origin"]
     tag, note = status_top(p, published_at(listing, n))
     top = [tag] if tag else []
@@ -866,7 +866,8 @@ def own_document(doc):
     return None
 
 
-def writeup_page(doc, *, base_url, listing, lab=None, file_url=None, ref_text=None, scores=None, cited=None):
+def writeup_page(doc, *, base_url, listing, lab=None, file_url=None, ref_text=None, scores=None, cited=None,
+                 named=None):
     """The write-up of an entry's current version, the page at /p/<key> (design §7.4, *Write-up*): the header
     and panel of the record page, its Summary, then the claims in reading order, each after the terms it is the
     first to use and with what supports it (`writeup.render`; the authors' highlights are marked there, not listed),
@@ -878,7 +879,7 @@ def writeup_page(doc, *, base_url, listing, lab=None, file_url=None, ref_text=No
     key, n = ids.url_key(p["id"]), p.get("version")
     record = f"/p/{key}/record"
     shown = derived(doc)                                # read once for the page's three parts (entrylib_pages.derived)
-    parts = render(shown, file_url, ref_text, scores, claim_pages(doc), cited=cited)
+    parts = render(shown, file_url, ref_text, scores, claim_pages(doc), cited=cited, named=named)
     pages = claim_pages(doc)
     unclaimed, n_unclaimed = not_claimed(shown)
     more = (('<li><a href="#score">Score</a></li>' if scores else "")
@@ -2050,16 +2051,18 @@ def file_url_for(published_dir, base_url, legacy=None):
 
 
 def write_claimset(published_dir, base_url, key, docs, listing, labs, ref_text=None, legacy=None, scores=None,
-                   cited=None):
+                   cited=None, named=None):
     """The pages and citation files of one claimset: every version, and the current one at /p/<key>. `scores`:
     {version: its scores}; `cited`: what the site knows of the entries its versions cite claims and definitions from
-    (cited.info)."""
+    (cited.info); `named`: what the people the current version names said of the entry (consent.said_of), marked
+    on the current version's pages only (design §4.5, *People named*)."""
     p = Path(published_dir) / "p"
     file_url = file_url_for(published_dir, base_url, legacy)
     current = max(docs)
     for n, doc in docs.items():
         page = claimset_page(doc, base_url=base_url, listing=listing, lab=labs.get(n), file_url=file_url,
-                             current=current, ref_text=ref_text, scores=(scores or {}).get(n), cited=cited)
+                             current=current, ref_text=ref_text, scores=(scores or {}).get(n), cited=cited,
+                             named=named)
         _write(p / f"{key}@v{n}.html", page)
         _write(p / f"{key}@v{n}.bib", bibtex(doc, base_url))
         _write(p / f"{key}@v{n}.ris", ris(doc, base_url))
@@ -2067,7 +2070,7 @@ def write_claimset(published_dir, base_url, key, docs, listing, labs, ref_text=N
             # people get the write-up at the entry's address, and the record beside it (design §7.4)
             _write(p / f"{key}.html", writeup_page(doc, base_url=base_url, listing=listing, lab=labs.get(n),
                                                    file_url=file_url, ref_text=ref_text,
-                                                   scores=(scores or {}).get(n), cited=cited))
+                                                   scores=(scores or {}).get(n), cited=cited, named=named))
             _write(p / key / "record.html", page)
             _write(p / f"{key}.bib", bibtex(doc, base_url))
             _write(p / f"{key}.ris", ris(doc, base_url))

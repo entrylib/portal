@@ -234,7 +234,16 @@ def inputs_digest(conn, registry, folder, docs):
     named = sorted({t for d in docs.values() for t in cited.targets(d)})
     if named:                       # what the pages mark of the entries it cites from: a newer version, a retraction
         h.update(json.dumps(cited.info(conn, named), sort_keys=True).encode())
+    said = _said(conn, docs)
+    if said:                        # what the people it names said of it (design §4.5, People named)
+        h.update(json.dumps(said, sort_keys=True).encode())
     return h.hexdigest()
+
+
+def _said(conn, docs):
+    """What the people the current version names said of the entry (consent.said_of), which its pages mark."""
+    from .consent import said_of
+    return said_of(conn, entry_of(docs[max(docs)])["id"])
 
 
 def _record(path):
@@ -424,7 +433,7 @@ def write_static(conn, registry, folder, published_dir, base_url, index=True, fo
     site.write_claimset(published_dir, base_url, key, docs, listing, labs,
                         ref_text=lambda b: (titles.get(b.get("target")) if b.get("id_type") == "claimset"
                                             else written.get(crossref.normalise(b.get("target")))), legacy=legacy,
-                        scores=scored, cited=marks)
+                        scores=scored, cited=marks, named=_said(conn, docs))
     _write(digest_file, json.dumps({"content": digest, "chrome": chrome.fingerprint()}) + "\n")
     if index:
         write_index(conn, published_dir, base_url)

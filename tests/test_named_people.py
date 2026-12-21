@@ -86,3 +86,18 @@ def test_what_they_said_holds_while_the_entry_names_them(env):
     conn.execute("UPDATE entries SET named = '{}' WHERE concept_id = %s", (concept,))   # a version without them
     assert consent.said_of(conn, concept) == {} and consent.named_in(conn, KOLASSA) == []
     assert not consent.say(conn, KOLASSA, concept, "declined")
+
+
+def test_the_entry_page_marks_what_they_said(app_client, settings):
+    """The write-up (static, served by Caddy) is drawn again when they answer."""
+    entry = published(app_client)
+
+    def page():
+        return (settings.published_dir / "p" / "2026.000001.html").read_text(encoding="utf-8")
+    assert 'class="named-unconfirmed"' in page() and "named-confirmed" not in page()      # grey until they answer
+    signed_in(app_client, KOLASSA)
+    answer(app_client, entry, "confirm", ["validation"], "Checked the proof of C4.")
+    assert 'class="named-confirmed" title="Confirmed taking part, as Validation. Checked the proof of C4."' in page()
+    answer(app_client, entry, "withdraw")
+    answer(app_client, entry, "decline")
+    assert "says they did not take part" in page()
