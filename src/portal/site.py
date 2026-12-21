@@ -1823,27 +1823,54 @@ def draft_page(x):
     return shell(title, main, active="submissions", head='<meta name="robots" content="noindex">')
 
 
-COAUTHOR = ("These entries name you as a co-author of the paper they restate. They are published without waiting for "
-            "you; until you confirm, your name is shown in grey, as named from the paper's published byline. "
-            "Confirming says that you agree to be named on the entry as it stands; you can withdraw it at any time. "
-            "If you disagree with an entry, use its removal and correction form.")
+NAMED = ("These entries name you, as a co-author, supervisor or contributor. They are published without asking you; "
+         "until you say something, your name is shown as named by the entry's responsible researcher, not yet "
+         "confirmed. You can confirm that you took part, and say how (your CRediT roles, and a short note), or say "
+         "that you did not take part. What you say is shown beside your name and can be withdrawn at any time. To "
+         "dispute anything else in an entry, use its removal and correction form.")
+POSITION_WORDS = {"coauthor": "co-author", "supervisor": "supervisor", "contributor": "contributor"}
 
 
-def _coauthored_row(x, session):
-    """An entry naming the signed-in person as a coauthor (design §4.5, Taking over), with the button that confirms
-    or withdraws their confirmation (a form posted with the session's cookie; none without a session)."""
+def _named_row(x, session):
+    """An entry naming the signed-in person (design §4.5, Taking over): how it lists them, what they said of it, and
+    the forms that confirm (with roles and a note), decline or withdraw (posted with the session's cookie; none
+    without a session)."""
+    from .consent import NOTE_LENGTH
+    from .latex import CREDIT
     key = ids.url_key(x["id"])
-    state = (f"confirmed {_day(x['confirmed'])}" if x.get("confirmed") else "not confirmed")
-    button = ""
-    if session:
-        action, label = ("withdraw", "Withdraw confirmation") if x.get("confirmed") else ("confirm", "Confirm")
-        button = (f'<form method="post" action="/submissions/coauthor" class="inline">'
-                  f'<input type="hidden" name="entry" value="{esc(x["id"])}">'
-                  f'<input type="hidden" name="action" value="{action}">'
-                  f'<button type="submit" class="{"button-quiet" if x.get("confirmed") else "button"}">{label}'
-                  "</button></form>")
-    return (f'<li><a href="/p/{key}">{esc(x.get("title") or x["id"])}</a> <span class="muted">{esc(x["id"])} · '
-            f"version {esc(x['version'])} · {esc(state)}</span> {button}</li>")
+    listed = ", ".join(POSITION_WORDS.get(p, p) for p in x.get("positions") or [] if p != "author") or "named"
+    roles = x.get("credit_roles") or []
+    head = (f'<a href="/p/{key}">{esc(x.get("title") or x["id"])}</a> <span class="muted">{esc(x["id"])} · version '
+            f"{esc(x['version'])} · listed as {esc(listed)}"
+            + (f" ({esc(', '.join(CREDIT.get(r, r) for r in roles))})" if roles else "") + "</span>")
+    said = x.get("said")
+    if said:
+        what = ("You confirmed taking part" if said["state"] == "confirmed" else "You said you did not take part")
+        what += f" on {_day(said['recorded'])}"
+        if said["state"] == "confirmed" and said.get("credit_roles"):
+            what += ", as " + ", ".join(CREDIT.get(r, r) for r in said["credit_roles"])
+        state = f"<p>{esc(what)}." + (f" Your note: {esc(said['note'])}" if said.get("note") else "") + "</p>"
+    else:
+        state = '<p class="muted">You have not said anything of this entry yet.</p>'
+    if not session:
+        return f"<li>{head}{state}</li>"
+
+    def form(action, label, body="", quiet=False):
+        return (f'<form method="post" action="/submissions/named" class="named-form">'
+                f'<input type="hidden" name="entry" value="{esc(x["id"])}">'
+                f'<input type="hidden" name="action" value="{action}">{body}'
+                f'<button type="submit" class="{"button-quiet" if quiet else "button"}">{label}</button></form>')
+    if said:
+        return f"<li>{head}{state}{form('withdraw', 'Withdraw what you said', quiet=True)}</li>"
+    ticked = set(roles)
+    boxes = "".join(f'<label><input type="checkbox" name="roles" value="{r}"{" checked" if r in ticked else ""}> '
+                    f"{esc(w)}</label> " for r, w in CREDIT.items())
+    body = (f'<fieldset><legend>Your roles (CRediT)</legend>{boxes}</fieldset>'
+            f'<label>A note, if the roles do not say it (optional, {NOTE_LENGTH} characters)<br>'
+            f'<textarea name="note" maxlength="{NOTE_LENGTH}" rows="2"></textarea></label>')
+    return (f"<li>{head}{state}<details><summary>Confirm or decline</summary>"
+            + form("confirm", "Confirm that I took part", body)
+            + form("decline", "I did not take part", quiet=True) + "</details></li>")
 
 
 def submissions_list(items, past, orcid, name=None, session=False):
@@ -1868,13 +1895,12 @@ def submissions_list(items, past, orcid, name=None, session=False):
                       + "".join(_published_row(x) for x in published) + "</ul>"
                       f'<p><a href="/people/{esc(orcid)}">Your public page</a></p>') if published else
                      '<p class="muted">No entry names you as its responsible researcher yet.</p>'))
-    coauthored = past.get("coauthored") or []
-    if coauthored:
-        sections.append(("coauthored", "Named as co-author", len(coauthored),
-                         f"<p>{esc(COAUTHOR)}</p>"
-                         + ('<ul class="pub-list">' + "".join(_coauthored_row(x, session) for x in coauthored)
-                            + "</ul>")
-                         + ("" if session else '<p class="muted">Reload this page to confirm or withdraw.</p>')))
+    named = past.get("named") or []
+    if named:
+        sections.append(("named", "Entries that name you", len(named),
+                         f"<p>{esc(NAMED)}</p>"
+                         + ('<ul class="pub-list">' + "".join(_named_row(x, session) for x in named) + "</ul>")
+                         + ("" if session else '<p class="muted">Reload this page to answer.</p>')))
     if past.get("closed"):
         sections.append(("closed", "Closed in the last 14 days", len(past["closed"]),
                          "<ul>" + "".join(_submission_row(x) for x in past["closed"]) + "</ul>"))

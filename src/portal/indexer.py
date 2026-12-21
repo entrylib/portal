@@ -74,12 +74,12 @@ def title_key(title):
     return "".join(re.findall(r"[^\W_]+", text))
 
 
-def coauthor_ids(doc):
-    """The ORCID iDs of a claimset's coauthors (claimset spec §3.11, `coauthor`), the guarantor aside: who may confirm
-    the entry on Your submissions (design §4.5, Taking over)."""
+def named_ids(doc):
+    """The ORCID iDs of the people a claimset names other than its guarantor (claimset spec §3.11: coauthors,
+    supervisors, contributors): who may confirm or decline the entry on Your submissions (design §4.5, Taking over)."""
     return sorted({c["orcid"] for c in doc.get("contributors") or []
-                   if isinstance(c, dict) and "coauthor" in (c.get("positions") or [])
-                   and "guarantor" not in (c.get("positions") or []) and isinstance(c.get("orcid"), str)})
+                   if isinstance(c, dict) and c.get("type") == "human" and isinstance(c.get("orcid"), str)
+                   and "guarantor" not in (c.get("positions") or [])})
 
 
 def guarantor_ids(doc):
@@ -200,11 +200,11 @@ def index_version(conn, registry, folder, n, published_dir, base_url, static=Tru
                      " WHERE concept_id = %s)) WHERE concept_id = %s", (concept, concept))   # search: 0020
         conn.execute("UPDATE entries SET source_doi = %s WHERE concept_id = %s AND current_version = %s",
                      (source.doi(doc), concept, n))
-        conn.execute("UPDATE entries SET licence = %s, guarantors = %s, coauthors = %s, title_key = %s,"
+        conn.execute("UPDATE entries SET licence = %s, guarantors = %s, named = %s, title_key = %s,"
                      " search = setweight(to_tsvector('english', %s), 'A')"
                      " || setweight(to_tsvector('english', %s), 'B') || setweight(to_tsvector('english', %s), 'C')"
                      " WHERE concept_id = %s AND current_version = %s",
-                     (study.get("licence"), guarantor_ids(doc), coauthor_ids(doc), title_key(title), title,
+                     (study.get("licence"), guarantor_ids(doc), named_ids(doc), title_key(title), title,
                       keyword_text, rest_text,
                       concept, n))
     if static:
@@ -775,7 +775,7 @@ def publishing(conn):
 
 
 #: What fills the database index (index_version and what it calls): when it changes, the index is rebuilt.
-INDEXED_BY = ("index_version", "entry_texts", "claim_text", "plain", "title_key", "guarantor_ids", "coauthor_ids",
+INDEXED_BY = ("index_version", "entry_texts", "claim_text", "plain", "title_key", "guarantor_ids", "named_ids",
               "_is_assumption", "_store_scores", "_stored_score", "_text")
 
 
