@@ -1,6 +1,7 @@
 """Tests that need PostgreSQL (with pgvector) read TEST_DATABASE_URL; without it they are skipped."""
 
 import os
+from pathlib import Path
 
 import psycopg
 import pytest
@@ -11,6 +12,8 @@ from portal.db import make_pool, migrate
 TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL")
 os.environ["PORTAL_CROSSREF"] = "0"           # never ask Crossref from tests; test_crossref gives a fake answer
 os.environ["PORTAL_LAB_FETCH"] = "0"          # never fetch a lab record from tests; test_labrecord fakes one
+# never download the study-planning guides from tests: a stand-in checkout of their repository
+os.environ["CLAIMSET_STUDY_PLANNING"] = str(Path(__file__).resolve().parent / "data" / "study-planning")
 
 
 @pytest.fixture

@@ -316,11 +316,11 @@ def guide(name=None, section=None, root=None, spec_text=None, planning=None):
 
 
 def study_planning(name, entry=None, planning=None):
-    """EntryLib's good practice for planning a study, from the copy the installed claimset package carries
-    (`claimset.bundle.study_planning`): 'study-planning' the list of guides, 'study-planning/prediction' one guide,
-    'study-planning/prediction#mean-forecasts' (or `entry` 'mean-forecasts') one entry with its references. A
-    claimset too old to carry it gets the repository's address instead. `planning` replaces the package's function
-    (tests)."""
+    """EntryLib's good practice for planning a study, read by the claimset package (`claimset.bundle.study_planning`)
+    from the guides' repository, as the site publishes it: 'study-planning' the list of guides,
+    'study-planning/prediction' a field's routes, 'study-planning/prediction/evaluation#mean-forecasts' (or `entry`
+    'mean-forecasts') one entry with its references. When the guides cannot be read, their addresses instead.
+    `planning` replaces the package's function (tests)."""
     ref = name if not entry or "#" in name else f"{name}#{entry}"
     if planning is None:
         try:
@@ -332,9 +332,9 @@ def study_planning(name, entry=None, planning=None):
             raise FileNotFoundError
         return planning(ref)
     except FileNotFoundError:
-        return (f"The claimset package installed here carries no copy of the good practice for planning a study. "
-                f"Read it at {PLANNING_URL}: the list in README.md, each guide as GUIDE.md, each entry under its "
-                f"heading ({ref}).")
+        return (f"The good practice for planning a study cannot be read here just now. Read it at "
+                f"https://entrylib.org/study-planning/ or {PLANNING_URL}: the list in README.md, each field's routes "
+                f"in its README.md, each guide as GUIDE.md, each entry under its heading ({ref}).")
     except ValueError as exc:
         raise KeyError(str(exc)) from None
 

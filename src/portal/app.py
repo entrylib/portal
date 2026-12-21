@@ -169,6 +169,10 @@ def create_app(settings=None, pool=None, run_expiry=True, orcid=None, publisher=
             notices.forget_stale(conn)
             consent.forget_old(conn)
         publish_now()                                       # confirmed submissions left by a restart or a failure
+        try:                                                # the guides, when their repository has moved on
+            site.refresh_planning(settings.published_dir, settings.base_url)
+        except Exception:  # noqa: BLE001 - the pages written before stay; the next round retries
+            log.exception("refreshing the study-planning guides failed")
         return expired
 
     async def expiry_loop():
