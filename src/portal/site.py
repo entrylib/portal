@@ -796,7 +796,7 @@ def for_ai(doc, base_url, current=True, cid=None):
 
 
 def claimset_page(doc, *, base_url, listing, lab=None, file_url=None, current=None, ref_text=None, scores=None,
-                  cited=None):
+                  cited=None, named=None):
     """The record of one version of an entry. `listing`: its versions (versions.json entries); `lab`: {copy,
     summary} when the registry holds its lab record; `current`: the claimset's current version number; `scores`: its
     scores (scores.compute), or None to show "–"; `cited`: what the site knows of the entries it cites claims and
@@ -805,7 +805,7 @@ def claimset_page(doc, *, base_url, listing, lab=None, file_url=None, current=No
     key, n = ids.url_key(p["id"]), p.get("version")
     shown = derived(doc)                                # read once for the page's parts (entrylib_pages.derived)
     parts = render(shown, file_url, ref_text, scores, claim_pages(doc) if not current or current == n else (),
-                   cited=cited)
+                   cited=cited, named=named if not current or current == n else None)
     origin = parts["origin"]
     tag, note = status_top(p, published_at(listing, n))
     top = [tag] if tag else []
@@ -866,7 +866,8 @@ def own_document(doc):
     return None
 
 
-def writeup_page(doc, *, base_url, listing, lab=None, file_url=None, ref_text=None, scores=None, cited=None):
+def writeup_page(doc, *, base_url, listing, lab=None, file_url=None, ref_text=None, scores=None, cited=None,
+                 named=None):
     """The write-up of an entry's current version, the page at /p/<key> (design §7.4, *Write-up*): the header
     and panel of the record page, its Summary, then the claims in reading order, each after the terms it is the
     first to use and with what supports it (`writeup.render`; the authors' highlights are marked there, not listed),
@@ -878,7 +879,7 @@ def writeup_page(doc, *, base_url, listing, lab=None, file_url=None, ref_text=No
     key, n = ids.url_key(p["id"]), p.get("version")
     record = f"/p/{key}/record"
     shown = derived(doc)                                # read once for the page's three parts (entrylib_pages.derived)
-    parts = render(shown, file_url, ref_text, scores, claim_pages(doc), cited=cited)
+    parts = render(shown, file_url, ref_text, scores, claim_pages(doc), cited=cited, named=named)
     pages = claim_pages(doc)
     unclaimed, n_unclaimed = not_claimed(shown)
     more = (('<li><a href="#score">Score</a></li>' if scores else "")
@@ -1823,6 +1824,56 @@ def draft_page(x):
     return shell(title, main, active="submissions", head='<meta name="robots" content="noindex">')
 
 
+NAMED = ("These entries name you, as a co-author, supervisor or contributor. They are published without asking you; "
+         "until you say something, your name is shown as named by the entry's responsible researcher, not yet "
+         "confirmed. You can confirm that you took part, and say how (your CRediT roles, and a short note), or say "
+         "that you did not take part. What you say is shown beside your name and can be withdrawn at any time. To "
+         "dispute anything else in an entry, use its removal and correction form.")
+POSITION_WORDS = {"coauthor": "co-author", "supervisor": "supervisor", "contributor": "contributor"}
+
+
+def _named_row(x, session):
+    """An entry naming the signed-in person (design §4.5, Taking over): how it lists them, what they said of it, and
+    the forms that confirm (with roles and a note), decline or withdraw (posted with the session's cookie; none
+    without a session)."""
+    from .consent import NOTE_LENGTH
+    from .latex import CREDIT
+    key = ids.url_key(x["id"])
+    listed = ", ".join(POSITION_WORDS.get(p, p) for p in x.get("positions") or [] if p != "author") or "named"
+    roles = x.get("credit_roles") or []
+    head = (f'<a href="/p/{key}">{esc(x.get("title") or x["id"])}</a> <span class="muted">{esc(x["id"])} · version '
+            f"{esc(x['version'])} · listed as {esc(listed)}"
+            + (f" ({esc(', '.join(CREDIT.get(r, r) for r in roles))})" if roles else "") + "</span>")
+    said = x.get("said")
+    if said:
+        what = ("You confirmed taking part" if said["state"] == "confirmed" else "You said you did not take part")
+        what += f" on {_day(said['recorded'])}"
+        if said["state"] == "confirmed" and said.get("credit_roles"):
+            what += ", as " + ", ".join(CREDIT.get(r, r) for r in said["credit_roles"])
+        state = f"<p>{esc(what)}." + (f" Your note: {esc(said['note'])}" if said.get("note") else "") + "</p>"
+    else:
+        state = '<p class="muted">You have not said anything of this entry yet.</p>'
+    if not session:
+        return f"<li>{head}{state}</li>"
+
+    def form(action, label, body="", quiet=False):
+        return (f'<form method="post" action="/submissions/named" class="named-form">'
+                f'<input type="hidden" name="entry" value="{esc(x["id"])}">'
+                f'<input type="hidden" name="action" value="{action}">{body}'
+                f'<button type="submit" class="{"button-quiet" if quiet else "button"}">{label}</button></form>')
+    if said:
+        return f"<li>{head}{state}{form('withdraw', 'Withdraw what you said', quiet=True)}</li>"
+    ticked = set(roles)
+    boxes = "".join(f'<label><input type="checkbox" name="roles" value="{r}"{" checked" if r in ticked else ""}> '
+                    f"{esc(w)}</label> " for r, w in CREDIT.items())
+    body = (f'<fieldset><legend>Your roles (CRediT)</legend>{boxes}</fieldset>'
+            f'<label>A note, if the roles do not say it (optional, {NOTE_LENGTH} characters)<br>'
+            f'<textarea name="note" maxlength="{NOTE_LENGTH}" rows="2"></textarea></label>')
+    return (f"<li>{head}{state}<details><summary>Confirm or decline</summary>"
+            + form("confirm", "Confirm that I took part", body)
+            + form("decline", "I did not take part", quiet=True) + "</details></li>")
+
+
 def submissions_list(items, past, orcid, name=None, session=False):
     """/submissions after sign-in (design §4.2): what waits for this guarantor, what waits for others or is being
     published, every claimset they guarantee, and what closed recently, in that order, with a menu of the sections
@@ -1845,6 +1896,12 @@ def submissions_list(items, past, orcid, name=None, session=False):
                       + "".join(_published_row(x) for x in published) + "</ul>"
                       f'<p><a href="/people/{esc(orcid)}">Your public page</a></p>') if published else
                      '<p class="muted">No entry names you as its responsible researcher yet.</p>'))
+    named = past.get("named") or []
+    if named:
+        sections.append(("named", "Entries that name you", len(named),
+                         f"<p>{esc(NAMED)}</p>"
+                         + ('<ul class="pub-list">' + "".join(_named_row(x, session) for x in named) + "</ul>")
+                         + ("" if session else '<p class="muted">Reload this page to answer.</p>')))
     if past.get("closed"):
         sections.append(("closed", "Closed in the last 14 days", len(past["closed"]),
                          "<ul>" + "".join(_submission_row(x) for x in past["closed"]) + "</ul>"))
@@ -1994,16 +2051,18 @@ def file_url_for(published_dir, base_url, legacy=None):
 
 
 def write_claimset(published_dir, base_url, key, docs, listing, labs, ref_text=None, legacy=None, scores=None,
-                   cited=None):
+                   cited=None, named=None):
     """The pages and citation files of one claimset: every version, and the current one at /p/<key>. `scores`:
     {version: its scores}; `cited`: what the site knows of the entries its versions cite claims and definitions from
-    (cited.info)."""
+    (cited.info); `named`: what the people the current version names said of the entry (consent.said_of), marked
+    on the current version's pages only (design §4.5, *People named*)."""
     p = Path(published_dir) / "p"
     file_url = file_url_for(published_dir, base_url, legacy)
     current = max(docs)
     for n, doc in docs.items():
         page = claimset_page(doc, base_url=base_url, listing=listing, lab=labs.get(n), file_url=file_url,
-                             current=current, ref_text=ref_text, scores=(scores or {}).get(n), cited=cited)
+                             current=current, ref_text=ref_text, scores=(scores or {}).get(n), cited=cited,
+                             named=named)
         _write(p / f"{key}@v{n}.html", page)
         _write(p / f"{key}@v{n}.bib", bibtex(doc, base_url))
         _write(p / f"{key}@v{n}.ris", ris(doc, base_url))
@@ -2011,7 +2070,7 @@ def write_claimset(published_dir, base_url, key, docs, listing, labs, ref_text=N
             # people get the write-up at the entry's address, and the record beside it (design §7.4)
             _write(p / f"{key}.html", writeup_page(doc, base_url=base_url, listing=listing, lab=labs.get(n),
                                                    file_url=file_url, ref_text=ref_text,
-                                                   scores=(scores or {}).get(n), cited=cited))
+                                                   scores=(scores or {}).get(n), cited=cited, named=named))
             _write(p / key / "record.html", page)
             _write(p / f"{key}.bib", bibtex(doc, base_url))
             _write(p / f"{key}.ris", ris(doc, base_url))

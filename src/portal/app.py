@@ -673,6 +673,40 @@ def create_app(settings=None, pool=None, run_expiry=True, orcid=None, publisher=
         response.delete_cookie(SESSION_COOKIE, path="/")
         return response
 
+    @app.post("/submissions/named", include_in_schema=False)
+    async def named_answer(request: Request):
+        """A person an entry names confirms taking part (with their roles and a note), says they did not, or withdraws
+        what they said (design §4.5, Taking over). Needs a live session (an ORCID sign-in here); the cookie is
+        SameSite=Lax, so another site cannot post it."""
+        form = await request.form()
+        concept, action = str(form.get("entry") or ""), str(form.get("action") or "")
+        state = {"confirm": "confirmed", "decline": "declined", "withdraw": None}.get(action, "?")
+        roles = [str(r) for r in form.getlist("roles")]
+
+        def work():
+            with pool.connection() as conn:
+                who = consent.session(conn, request.cookies.get(SESSION_COOKIE))
+                if who is None:
+                    return None
+                done = consent.say(conn, who[0], concept, state, roles, form.get("note"))
+                if done:                                    # its pages mark what they said: draw them again
+                    row = conn.execute("SELECT folder FROM entries WHERE concept_id = %s", (concept,)).fetchone()
+                    if not publisher_ctx:
+                        publisher_ctx.update(publisher or _publisher(settings))
+                    indexer.write_static(conn, publisher_ctx["registry"], row[0], settings.published_dir,
+                                         settings.base_url, index=False, force=False)
+                return done
+        if state == "?":
+            return _page(site.message_page("Not understood", "Choose confirm, decline or withdraw.",
+                                           ("/submissions", "Your submissions")), 400)
+        done = await run_in_threadpool(work)
+        if done is None:
+            return RedirectResponse("/submissions", status_code=303)
+        if not done:
+            return _page(site.message_page("Not named", "This entry does not name you in its current version.",
+                                           ("/submissions", "Your submissions")), 403)
+        return RedirectResponse("/submissions#named", status_code=303)
+
     @app.get("/submissions/start", include_in_schema=False)
     def submissions_start_page():
         """The sign-in is a form (POST): a link that led to ORCID's sign-in was followed by search engines, which
