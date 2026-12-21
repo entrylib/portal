@@ -1823,6 +1823,29 @@ def draft_page(x):
     return shell(title, main, active="submissions", head='<meta name="robots" content="noindex">')
 
 
+COAUTHOR = ("These entries name you as a co-author of the paper they restate. They are published without waiting for "
+            "you; until you confirm, your name is shown in grey, as named from the paper's published byline. "
+            "Confirming says that you agree to be named on the entry as it stands; you can withdraw it at any time. "
+            "If you disagree with an entry, use its removal and correction form.")
+
+
+def _coauthored_row(x, session):
+    """An entry naming the signed-in person as a coauthor (design §4.5, Taking over), with the button that confirms
+    or withdraws their confirmation (a form posted with the session's cookie; none without a session)."""
+    key = ids.url_key(x["id"])
+    state = (f"confirmed {_day(x['confirmed'])}" if x.get("confirmed") else "not confirmed")
+    button = ""
+    if session:
+        action, label = ("withdraw", "Withdraw confirmation") if x.get("confirmed") else ("confirm", "Confirm")
+        button = (f'<form method="post" action="/submissions/coauthor" class="inline">'
+                  f'<input type="hidden" name="entry" value="{esc(x["id"])}">'
+                  f'<input type="hidden" name="action" value="{action}">'
+                  f'<button type="submit" class="{"button-quiet" if x.get("confirmed") else "button"}">{label}'
+                  "</button></form>")
+    return (f'<li><a href="/p/{key}">{esc(x.get("title") or x["id"])}</a> <span class="muted">{esc(x["id"])} · '
+            f"version {esc(x['version'])} · {esc(state)}</span> {button}</li>")
+
+
 def submissions_list(items, past, orcid, name=None, session=False):
     """/submissions after sign-in (design §4.2): what waits for this guarantor, what waits for others or is being
     published, every claimset they guarantee, and what closed recently, in that order, with a menu of the sections
@@ -1845,6 +1868,13 @@ def submissions_list(items, past, orcid, name=None, session=False):
                       + "".join(_published_row(x) for x in published) + "</ul>"
                       f'<p><a href="/people/{esc(orcid)}">Your public page</a></p>') if published else
                      '<p class="muted">No entry names you as its responsible researcher yet.</p>'))
+    coauthored = past.get("coauthored") or []
+    if coauthored:
+        sections.append(("coauthored", "Named as co-author", len(coauthored),
+                         f"<p>{esc(COAUTHOR)}</p>"
+                         + ('<ul class="pub-list">' + "".join(_coauthored_row(x, session) for x in coauthored)
+                            + "</ul>")
+                         + ("" if session else '<p class="muted">Reload this page to confirm or withdraw.</p>')))
     if past.get("closed"):
         sections.append(("closed", "Closed in the last 14 days", len(past["closed"]),
                          "<ul>" + "".join(_submission_row(x) for x in past["closed"]) + "</ul>"))

@@ -327,7 +327,8 @@ def history(conn, orcid, now=None, published_dir=None):
             "published": [dict(zip(("id", "version", "title", "status", "date", "first", "key", "claims",
                                     "principal"), r[:9], strict=True), score=_entry_score(published_dir, r[6], r[1]),
                                no_draft=latex.refusal(r[9] or {}))
-                          for r in published]}
+                          for r in published],
+            "coauthored": coauthored(conn, orcid)}
 
 
 def _entry_score(published_dir, key, version):
@@ -440,3 +441,35 @@ def _subfield_line(doc):
     return ("assigned at publication by EntryLib's classifier; to choose it, propose study.classification.subfield "
             "(paper.classification.subfield in a claimset of version 0.46 or earlier; an OpenAlex subfield) and "
             "submit again")
+
+
+def coauthored(conn, orcid):
+    """The entries whose current version names `orcid` as a coauthor (design §4.5, Taking over), newest first:
+    [{"id", "title", "key", "version", "confirmed"}], `confirmed` the time of their confirmation or None."""
+    rows = conn.execute(
+        "SELECT p.concept_id, p.title, p.url_key, p.current_version, c.confirmed FROM entries p"
+        " LEFT JOIN coauthor_confirmations c ON c.concept_id = p.concept_id AND c.orcid = %s"
+        " WHERE %s = ANY(p.coauthors) ORDER BY p.updated DESC, p.concept_id DESC", (orcid, orcid)).fetchall()
+    return [dict(zip(("id", "title", "key", "version", "confirmed"), r, strict=True)) for r in rows]
+
+
+def confirm_coauthor(conn, orcid, concept, confirm=True, now=None):
+    """Record (or, with confirm=False, withdraw) a coauthor's confirmation of an entry that names them in its current
+    version. Returns False when it does not."""
+    named = conn.execute("SELECT 1 FROM entries WHERE concept_id = %s AND %s = ANY(coauthors)",
+                         (concept, orcid)).fetchone()
+    if not named:
+        return False
+    if confirm:
+        conn.execute("INSERT INTO coauthor_confirmations (concept_id, orcid, confirmed) VALUES (%s, %s, %s)"
+                     " ON CONFLICT DO NOTHING", (concept, orcid, now or dt.datetime.now(dt.UTC)))
+    else:
+        conn.execute("DELETE FROM coauthor_confirmations WHERE concept_id = %s AND orcid = %s", (concept, orcid))
+    return True
+
+
+def confirmed_coauthors(conn, concept):
+    """The ORCID iDs of the coauthors who have confirmed the entry and are still named by its current version."""
+    rows = conn.execute("SELECT c.orcid FROM coauthor_confirmations c JOIN entries p ON p.concept_id = c.concept_id"
+                        " AND c.orcid = ANY(p.coauthors) WHERE c.concept_id = %s", (concept,)).fetchall()
+    return {r[0] for r in rows}
