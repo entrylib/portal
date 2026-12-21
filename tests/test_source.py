@@ -119,6 +119,7 @@ def test_a_paper_is_published_once(env, client, record):
     again["study"]["title"] = "Another title for the same paper"
     r = client.post("/api/submissions", content=json.dumps(again).encode(), headers=JSON)
     assert r.status_code == 409 and "already restates the paper" in r.json()["error"]
+    assert "any of the paper's authors submits a new version" in r.json()["error"]
     assert record.calls == []                                            # refused before asking anyone
 
 
@@ -202,3 +203,77 @@ def test_a_submission_out_of_byline_order_is_refused(client, record):
     r = client.post("/api/submissions", content=json.dumps(doc).encode(), headers=JSON)
     assert r.status_code == 201, r.text
     assert r.json()["source"]["author_order"] == "follows the byline"
+
+
+# Taking over (design §4.5; portal issue #35): any author of the paper may publish the next version, as its guarantor.
+
+B = {"orcid": "0000-0002-1825-0097", "name": "Bea Second"}
+
+
+def published_by_a(env, record):
+    """An entry restating DOI, published with the example's guarantor (author A); the paper lists A then B. Returns
+    the entry's identifier and A's contributor entry."""
+    ctx, tmp = env
+    doc = from_paper()
+    a = dict(the_guarantor(doc))
+    publish(write(tmp, doc), **ctx)
+    concept = ctx["conn"].execute("SELECT concept_id FROM entries").fetchone()[0]
+    record.value = {"title": "T", "registry": "Crossref", "authors": [
+        {"name": a["name"], "family": a["name"].split()[-1], "orcid": a["orcid"]},
+        {"name": B["name"], "family": "Second", "orcid": B["orcid"]}]}
+    return concept, a
+
+
+def next_version(concept, guarantor=B, doi=DOI):
+    doc = from_paper(doi, guarantor=guarantor)
+    doc["entry"].update({"id": concept, "based_on": f"{concept}@v1",
+                         "correction_reason": "The first claim's statement omitted that it held in every run."})
+    doc["claims"][0]["statement"] = doc["claims"][0]["statement"].rstrip(".") + " in every run."
+    return json.dumps(doc).encode()
+
+
+def test_another_author_of_the_paper_takes_over(env, client, record):
+    concept, a = published_by_a(env, record)
+    r = client.post("/api/submissions", content=next_version(concept), headers=JSON)
+    assert r.status_code == 201, r.text
+    assert r.json()["kind"] == "correction"
+    assert r.json()["source"]["takeover"] == (f"{B['orcid']}, an author of doi:{DOI}, takes over from the "
+                                              f"guarantor of the current version ({a['orcid']})")
+
+
+def test_someone_not_on_the_paper_does_not_take_over(env, client, record):
+    concept, _ = published_by_a(env, record)
+    r = client.post("/api/submissions", content=next_version(concept, {"orcid": "0000-0001-5109-3700",
+                                                                       "name": "Nobody Else"}), headers=JSON)
+    assert r.status_code == 403 and "whose ORCID iD is on the paper's record" in r.json()["error"]
+
+
+def test_an_author_found_by_name_alone_does_not_take_over_yet(env, client, record):
+    concept, _ = published_by_a(env, record)
+    record.value["authors"][1]["orcid"] = None
+    r = client.post("/api/submissions", content=next_version(concept), headers=JSON)
+    assert r.status_code == 403 and "no ORCID iD to confirm" in r.json()["error"]
+
+
+def test_a_takeover_restates_the_same_paper(env, client, record):
+    concept, _ = published_by_a(env, record)
+    r = client.post("/api/submissions", content=next_version(concept, doi="10.1000/other"), headers=JSON)
+    assert r.status_code == 422 and "restates the same paper" in r.json()["error"]
+
+
+def test_a_takeover_waits_for_the_registry(env, client, record):
+    concept, _ = published_by_a(env, record)
+    record.value = source.Unavailable("timeout")
+    r = client.post("/api/submissions", content=next_version(concept), headers=JSON)
+    assert r.status_code == 503 and "Try again later" in r.json()["error"]
+
+
+def test_an_entry_of_no_paper_is_changed_by_its_guarantor_only(env, client, record):
+    ctx, tmp = env
+    publish(write(tmp, example()), **ctx)
+    concept = ctx["conn"].execute("SELECT concept_id FROM entries").fetchone()[0]
+    doc = example()
+    the_guarantor(doc).update(B)
+    doc["entry"].update({"id": concept, "based_on": f"{concept}@v1", "correction_reason": "A fix of the text."})
+    r = client.post("/api/submissions", content=json.dumps(doc).encode(), headers=JSON)
+    assert r.status_code == 403 and "submitted by the guarantor of the current version" in r.json()["error"]

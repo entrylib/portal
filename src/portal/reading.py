@@ -163,10 +163,12 @@ submissions by URL an hour. Over a limit the answer is 429 with Retry-After: wai
   the guarantor confirms at {base}/submissions, signing in with ORCID. {base}/api/submissions/<id> shows the state.
 - A new version of an entry is a correction: it sets `entry.id` to its identifier and `entry.correction_reason` to
   what changed and why (`paper.id` and `paper.correction_reason` in a claimset of version 0.46 or earlier), is
-  submitted like any claimset, and is confirmed by the same guarantor. A revision, with a response, answers review
-  comments (claimset spec §9); EntryLib publishes no reviews yet, so it takes no revisions. A new
-  claimset with the same title and guarantor as an entry already published is refused as a duplicate, unless
-  `new_entry=true` (a query parameter) says it is a different study.
+  submitted like any claimset, and is confirmed by the same guarantor. An entry that restates a published paper
+  (including an automated conversion by EntryLib) may also be changed by any other author of that paper whose ORCID
+  iD is on the paper's Crossref or DataCite record: their version names them as guarantor. A revision, with a
+  response, answers review comments (claimset spec §9); EntryLib publishes no reviews yet, so it takes no
+  revisions. A new claimset with the same title and guarantor as an entry already published is refused as a
+  duplicate, unless `new_entry=true` (a query parameter) says it is a different study.
 """
 
 
