@@ -20,7 +20,7 @@ import re
 import shutil
 import urllib.parse
 from importlib import resources
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from claimset.claim import claim_bundle
 from claimset.subfields import SUBFIELDS
@@ -2023,16 +2023,30 @@ def image_kind(head):
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg"}
 
 
-def file_url_for(published_dir, base_url, legacy=None):
+def file_url_for(published_dir, base_url, legacy=None, files_from=None):
     """The `file_url` for the page view (page.py): an artefact stored with its claimset (its uri is
     <base>/p/<key>/v<n>/files/<path>, storage.py) whose file is an image, by its name and its content, is shown from
-    there. `legacy`: {sha256: path} for files stored by checksum before (<base>/files/<sha256>), moved since."""
+    there. `legacy`: {sha256: path} for files stored by checksum before (<base>/files/<sha256>), moved since.
+    `files_from` (default $PORTAL_FILES_FROM): another site whose stored files these pages show, by their address
+    there, when they are not here: a preview (docs/deploy.md, *Previews*) is built without the files, and shows
+    entrylib.org's, an image by its name alone."""
     published_dir = Path(published_dir).resolve()
     base = base_url.rstrip("/")
     legacy = legacy or {}
+    other = (files_from if files_from is not None else os.environ.get("PORTAL_FILES_FROM") or "").rstrip("/")
+
+    def elsewhere(uri):
+        path = uri[len(other):]
+        if (re.match(r"^/p/[0-9]{4}\.[0-9]+/v[1-9][0-9]*/files/[^\"'<> ]+$", path)
+                and PurePosixPath(urllib.parse.unquote(path)).suffix.lower() in IMAGE_EXTENSIONS
+                and ".." not in path.split("/")):
+            return uri
+        return None
 
     def file_url(a):
         uri = a.get("uri")
+        if isinstance(uri, str) and other and other != base and uri.startswith(other + "/"):
+            return elsewhere(uri)
         if not isinstance(uri, str) or not uri.startswith(base + "/"):
             return None
         path = uri[len(base):]
