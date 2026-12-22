@@ -148,6 +148,27 @@ def test_a_new_version_links_unchanged_files(env):
             store.put(f, KEY, 1, bad)
 
 
+def test_the_packages_own_files_folder_is_not_doubled(env):
+    """A package names its files `files/...` (claimset spec §2.5); they are kept at `.../v<n>/files/...`, not
+    `.../files/files/...`. A file kept the old way by the version before is still reused."""
+    ctx, tmp = env
+    import os
+
+    from portal.storage import FileStore
+    store = FileStore(tmp / "pub", BASE)
+    f = tmp / "a.png"
+    f.write_bytes(PNG)
+    _, url = store.put(f, KEY, 1, "files/figures/a.png")
+    assert url == f"{BASE}/p/{KEY}/v1/files/figures/a.png"
+    assert (tmp / "pub" / "p" / KEY / "v1" / "files" / "figures" / "a.png").exists()
+    old = tmp / "pub" / "p" / KEY / "v2" / "files" / "files" / "b.png"         # stored before 22 December 2026
+    old.parent.mkdir(parents=True)
+    os.link(f, old)
+    _, url = store.put(f, KEY, 3, "files/b.png")
+    assert url == f"{BASE}/p/{KEY}/v3/files/b.png"
+    assert store.path(KEY, 3, "files/b.png").stat().st_ino == old.stat().st_ino
+
+
 def test_image_type_and_file_url(tmp_path):
     files = tmp_path / "p" / KEY / "v1" / "files"
     files.mkdir(parents=True)
@@ -570,3 +591,17 @@ def test_an_entry_without_a_statement_shows_its_why_without_lab_ids():
     assert long.group(2).endswith("dropped with it. …") and "more moments" not in long.group(2)
     assert long.group(1).startswith("Dropped by decision: it applied") and long.group(1).count("more moments") == 4
     assert "DC5" not in long.group(1)
+
+
+def test_a_preview_shows_the_files_of_the_site_it_previews(tmp_path, monkeypatch):
+    """A preview is built without the stored files: with PORTAL_FILES_FROM it shows entrylib.org's images, by their
+    address there (docs/deploy.md, Previews); without it, none."""
+    live = "https://entrylib.org"
+    fig = {"uri": f"{live}/p/{KEY}/v4/files/files/figures/a.png"}
+    assert site.file_url_for(tmp_path, "https://preview.example.dev")(fig) is None
+    monkeypatch.setenv("PORTAL_FILES_FROM", live)
+    url = site.file_url_for(tmp_path, "https://preview.example.dev")
+    assert url(fig) == fig["uri"]
+    assert url({"uri": f"{live}/p/{KEY}/v4/files/data.csv"}) is None                # not an image
+    assert url({"uri": f"{live}/p/{KEY}/v4/files/../x.png"}) is None
+    assert site.file_url_for(tmp_path, live)(fig) is None          # entrylib.org itself: its own files, checked on disk

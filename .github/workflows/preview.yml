@@ -75,6 +75,8 @@ jobs:
           PORTAL_REGISTRY_DIR: registry
           PORTAL_PUBLISHED_DIR: site
           PORTAL_BASE_URL: ${{ steps.name.outputs.url }}
+          # The preview has no stored files: its pages show entrylib.org's (site.file_url_for)
+          PORTAL_FILES_FROM: https://entrylib.org
         run: |
           portal reindex
           python -c "import os, psycopg; from portal import indexer
