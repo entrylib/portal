@@ -327,7 +327,8 @@ def history(conn, orcid, now=None, published_dir=None):
             "published": [dict(zip(("id", "version", "title", "status", "date", "first", "key", "claims",
                                     "principal"), r[:9], strict=True), score=_entry_score(published_dir, r[6], r[1]),
                                no_draft=latex.refusal(r[9] or {}))
-                          for r in published]}
+                          for r in published],
+            "named": named_in(conn, orcid)}
 
 
 def _entry_score(published_dir, key, version):
@@ -440,3 +441,59 @@ def _subfield_line(doc):
     return ("assigned at publication by EntryLib's classifier; to choose it, propose study.classification.subfield "
             "(paper.classification.subfield in a claimset of version 0.46 or earlier; an OpenAlex subfield) and "
             "submit again")
+
+
+#: The longest note a named person may add to what they say of an entry (plain text, shown escaped).
+NOTE_LENGTH = 300
+
+
+def named_in(conn, orcid):
+    """The entries whose current version names `orcid` (not as guarantor; design §4.5, Taking over), newest first:
+    [{"id", "title", "key", "version", "positions", "credit_roles", "said"}]: how the file lists them, and what they
+    said of it ({"state", "credit_roles", "note", "recorded"}, or None)."""
+    rows = conn.execute(
+        "SELECT p.concept_id, p.title, p.url_key, p.current_version, v.file->'contributors', c.state, c.credit_roles,"
+        " c.note, c.recorded FROM entries p JOIN versions v ON v.concept_id = p.concept_id"
+        " AND v.version = p.current_version"
+        " LEFT JOIN named_confirmations c ON c.concept_id = p.concept_id AND c.orcid = %s"
+        " WHERE %s = ANY(p.named) ORDER BY p.updated DESC, p.concept_id DESC", (orcid, orcid)).fetchall()
+    out = []
+    for concept, title, key, version, people, state, roles, note, recorded in rows:
+        me = next((c for c in people or [] if isinstance(c, dict) and c.get("orcid") == orcid), {})
+        out.append({"id": concept, "title": title, "key": key, "version": version,
+                    "positions": [p for p in me.get("positions") or [] if isinstance(p, str)],
+                    "credit_roles": [r for r in me.get("credit_roles") or [] if isinstance(r, str)],
+                    "said": ({"state": state, "credit_roles": list(roles or []), "note": note, "recorded": recorded}
+                             if state else None)})
+    return out
+
+
+def say(conn, orcid, concept, state, credit_roles=(), note=None, now=None):
+    """Record what a named person says of an entry that names them in its current version: `confirmed` (with the
+    CRediT roles they give, among latex.CREDIT's, and a note of at most NOTE_LENGTH characters), `declined` (they did
+    not take part), or None (withdraw what they said). Returns False when the entry does not name them."""
+    from .latex import CREDIT
+    named = conn.execute("SELECT 1 FROM entries WHERE concept_id = %s AND %s = ANY(named)",
+                         (concept, orcid)).fetchone()
+    if not named:
+        return False
+    if state is None:
+        conn.execute("DELETE FROM named_confirmations WHERE concept_id = %s AND orcid = %s", (concept, orcid))
+        return True
+    roles = [r for r in dict.fromkeys(credit_roles) if r in CREDIT] if state == "confirmed" else []
+    note = " ".join(str(note or "").split())[:NOTE_LENGTH] or None
+    conn.execute("INSERT INTO named_confirmations (concept_id, orcid, state, credit_roles, note, recorded)"
+                 " VALUES (%s, %s, %s, %s, %s, %s) ON CONFLICT (concept_id, orcid) DO UPDATE SET state ="
+                 " EXCLUDED.state, credit_roles = EXCLUDED.credit_roles, note = EXCLUDED.note,"
+                 " recorded = EXCLUDED.recorded",
+                 (concept, orcid, state, roles, note, now or dt.datetime.now(dt.UTC)))
+    return True
+
+
+def said_of(conn, concept):
+    """{orcid: {"state", "credit_roles", "note"}} for the people who said something of the entry and are still named
+    by its current version: what its page shows beside their names."""
+    rows = conn.execute("SELECT c.orcid, c.state, c.credit_roles, c.note FROM named_confirmations c"
+                        " JOIN entries p ON p.concept_id = c.concept_id AND c.orcid = ANY(p.named)"
+                        " WHERE c.concept_id = %s", (concept,)).fetchall()
+    return {r[0]: {"state": r[1], "credit_roles": list(r[2] or []), "note": r[3]} for r in rows}

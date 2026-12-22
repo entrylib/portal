@@ -198,7 +198,8 @@ at `https://<branch>.entrylib-preview.pages.dev` (the branch's name in lower cas
 characters); an open pull request from the branch gets a comment with the address, updated at each run. The sample is
 the papers listed in `.github/preview-papers.txt`, or the identifiers given when it is run (`2026.000003 2026.000007`),
 or `all`, which fits while the registry has fewer than about 150 papers (Cloudflare Pages takes at most 20,000 files, and
-a paper writes about 130). Only the static pages work there: search, submitting, consent and the MCP server need the
+a paper writes about 130). The preview holds no stored files: its pages show the figures from entrylib.org
+(`PORTAL_FILES_FROM`), so a figure entrylib.org does not have yet shows as its caption. Only the static pages work there: search, submitting, consent and the MCP server need the
 app. Nothing reaches the Droplet or entrylib.org, and the pages are kept out of search engines.
 
 **Branches.** Changes go into the branch `preview` by pull requests, never straight into `main`. `preview` is previewed

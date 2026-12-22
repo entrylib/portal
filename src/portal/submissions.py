@@ -204,7 +204,9 @@ def source_checks(conn, doc, people, kind, target):
                        " ORDER BY concept_id LIMIT 1", (doi, target)).fetchone()
     if row:
         raise SubmissionError(f"{row[0]} already restates the paper doi:{doi} on EntryLib. A paper is published "
-                              f"once: to change it, its guarantor submits a new version with entry.id \"{row[0]}\"",
+                              f"once: to change it, any of the paper's authors submits a new version of it, with "
+                              f"entry.id \"{row[0]}\" and entry.based_on naming its current version (`claimset "
+                              f"correct` writes both), naming themselves as guarantor (design §4.5, Taking over)",
                               status=409)
     row = conn.execute("SELECT id FROM submissions WHERE source_doi = %s AND state IN ('confirmed', 'publishing')"
                        " AND target IS NOT DISTINCT FROM %s AND %s = 'new' LIMIT 1", (doi, target, kind)).fetchone()
@@ -296,7 +298,7 @@ def receive(conn, upload, *, submissions_dir, base_url, client_ip=None, now=None
                               "them as conversion guarantor; this API takes native claimsets, submitted by their "
                               "guarantor")
     people = guarantors(doc)
-    kind, target, removed = "new", None, []
+    kind, target, removed, taken_over = "new", None, [], None
     if "id" in entry:
         kind, target = "correction", entry["id"]
         row = conn.execute("SELECT v.file, p.current_version FROM entries p JOIN versions v ON v.concept_id ="
@@ -309,9 +311,8 @@ def receive(conn, upload, *, submissions_dir, base_url, client_ip=None, now=None
             raise SubmissionError(stale, status=409, warnings=result.warnings)
         removed = removals(row[0], doc)
         current = guarantors(row[0])
-        if current and [o for o, _ in people] != [o for o, _ in current]:
-            raise SubmissionError(f"a correction is submitted by the guarantor of the current version of {target} "
-                                  f"({current[0][0]}); this one names {people[0][0]}", status=403)
+        if [o for o, _ in people] != [o for o, _ in current]:
+            taken_over = takeover(row[0], doc, people, current, target)
     for orcid in ([o for o, _ in people] if kind == "new" else [None]):       # the publication limits (design §8)
         over = limits.reached(conn, kind, orcid, target, now)
         if over:
@@ -326,6 +327,8 @@ def receive(conn, upload, *, submissions_dir, base_url, client_ip=None, now=None
                                   warnings=result.warnings)
 
     src, checked = source_checks(conn, doc, people, kind, target)
+    if taken_over:
+        checked = {**(checked or {}), "takeover": taken_over}
     waiting = bool(package_with_consent and alone and standalone_problems(doc))
     sub_id = new_id()
     suffix = ".zip" if zipfile.is_zipfile(upload) else ".json"
@@ -359,6 +362,41 @@ def receive(conn, upload, *, submissions_dir, base_url, client_ip=None, now=None
                           f"{', '.join(packaged_files(doc))}) on the consent page, then confirms: give them the zip "
                           "with the consent link.")
     return out
+
+
+def takeover(current_doc, doc, people, current, target):
+    """Whether a new version may name a guarantor other than the current version's (design §4.5, Taking over; portal
+    issue #35): only when the entry restates a published paper, the new version restates the same paper, and the
+    paper's registry record lists the new guarantor's ORCID iD among its authors. The guarantor belongs to each
+    version, so any author of the paper may publish the next one. Returns what the report says of the handover;
+    raises SubmissionError otherwise. An author found by family name alone is refused for now: publishing their
+    version needs an ORCID match (or, later, a confirmed author's endorsement, which is not built)."""
+    before = f"the guarantor of the current version ({current[0][0]})" if current else \
+        "EntryLib's conversion guarantor"
+    doi = source.doi(current_doc)
+    if not doi:
+        raise SubmissionError(f"a new version of {target} is submitted by the guarantor of the current version "
+                              f"({current[0][0] if current else 'none'}); this one names {people[0][0]}", status=403)
+    if source.doi(doc) != doi:
+        raise SubmissionError(f"{target} restates the paper doi:{doi}; a new version by another of its authors "
+                              f"restates the same paper (study.published_as, doi {doi})", status=422)
+    try:
+        record = source.lookup(doi)
+    except source.Unavailable:
+        raise SubmissionError(f"the authors of doi:{doi} cannot be checked now (Crossref and DataCite could not be "
+                              f"reached); a new version naming a guarantor other than {before} needs that check. "
+                              "Try again later", status=503) from None
+    found = source.authorship(record, people) if record else "unknown"
+    if found == "orcid":
+        return f"{people[0][0]}, an author of doi:{doi}, takes over from {before}"
+    if found == "name":
+        raise SubmissionError(f"{people[0][1]} is named on doi:{doi}, but the paper's record gives no ORCID iD to "
+                              f"confirm it is them. Taking over {target} from {before} needs the ORCID iD "
+                              f"{people[0][0]} on the paper's record (Crossref or DataCite); otherwise write to "
+                              "mail@entrylib.org", status=403)
+    raise SubmissionError(f"a new version of {target} is submitted by {before} or by an author of the paper it "
+                          f"restates (doi:{doi}) whose ORCID iD is on the paper's record; {people[0][0]} is "
+                          "not", status=403)
 
 
 def stale_base(entry, target, current):

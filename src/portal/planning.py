@@ -1,10 +1,12 @@
 """EntryLib's good practice for planning a study on entrylib.org, and the message a researcher gives their assistant
-on /lab to plan a study with it. Each guide the installed claimset package carries (from
-https://github.com/entrylib/study-planning) is written as a page and as plain text, so that an assistant can read it
-whatever it can do: open a page, fetch a text, or find it by search.
+on /lab to plan a study with it. Each guide of https://github.com/entrylib/study-planning, read from the repository,
+is written as a page and as plain text, so that an assistant can read it whatever it can do: open a page, fetch a
+text, or find it by search; the MCP tool `guide` reads the same guides through the claimset package.
 
     /study-planning/                          the guides, with what a guide holds
-    /study-planning/<guide>, <guide>.md       one guide, as a page and as text
+    /study-planning/<field>/README, .md       a field's routes: the entries to read for each kind of study
+    /study-planning/<field>/<guide>, .md      one guide, as a page and as text
+    /study-planning/<old>, <old>.md           a guide's old place, whose anchors point to where each entry is now
     /study-planning/message.txt               the full message /lab offers to download and attach: the request, then
                                               every guide
     /study-planning.txt                       the instructions /lab's line points to (short())
@@ -13,9 +15,10 @@ whatever it can do: open a page, fetch a text, or find it by search.
 is the short message (short()): the request, with where to read the guides (the MCP tool `guide`, the guides'
 addresses, the package), and to stop rather than plan from memory when none can be read.
 
-Written by the indexer when the app starts, from the claimset package, like the skills (skills.py): a new claimset
-release publishes the guides it carries. A claimset too old to carry them publishes nothing here, and the messages
-name the guides' repository instead. The words around the guides (the request, the pages) are the portal's own.
+The guides are read from their repository (claimset.bundle.study_planning_dir, from claimset 0.51.4: downloaded,
+kept for an hour, and the last copy read when the repository cannot be reached), written when the app starts, and
+written again when the repository has moved on (refresh(), from the app's periodic round). An older claimset gives
+the copy it carries. The words around the guides (the request, the pages) are the portal's own.
 """
 
 import json
@@ -28,28 +31,69 @@ from . import chrome, markdown
 REPOSITORY = "https://github.com/entrylib/study-planning"
 
 
+#: Files of the repository for those who work on it, not guides.
+NOT_GUIDES = ("AGENTS.md", "CLAUDE.md")
+#: A guide's old place: its entries say where each is now ("Moved to [prediction/evaluation#mean-forecasts](…)").
+MOVED = re.compile(r"^Moved to \[", re.M)
+
+
 def planning_dir():
-    return Path(str(resources.files("claimset") / "data" / "study-planning"))
+    """The folder of guides to publish: from the guides' repository, as the claimset package reads it
+    (claimset.bundle.study_planning_dir); from a claimset older than 0.51.4, the copy it carries. None without any."""
+    try:
+        from claimset.bundle import study_planning_dir
+    except ImportError:
+        old = Path(str(resources.files("claimset") / "data" / "study-planning"))
+        return old if (old / "README.md").is_file() else None
+    try:
+        return study_planning_dir()
+    except FileNotFoundError:
+        return None
 
 
 def catalogue(root=None):
-    """{"readme": text or None, "source": SOURCE.json or {}, "guides": {name: {text, title, version}}} of the guides
-    under `root` (default: the installed package's copy). Empty when the package carries none."""
+    """{"readme": text or None, "source": SOURCE.json or {}, "guides": {name: {text, title, version, kind}}} of the
+    guides under `root` (default: planning_dir()), by their path without .md: `prediction/README` (kind `routes`, a
+    field's routes), `prediction/evaluation` (`guide`), `prediction` (`moved`, an old place), and any other text
+    (`other`). Empty without guides."""
     root = Path(root) if root else planning_dir()
-    if not (root / "SOURCE.json").is_file():
+    if root is None or not (root / "README.md").is_file():
         return {"readme": None, "source": {}, "guides": {}}
     guides = {}
-    for f in sorted(root.glob("*.md")):
-        if f.name == "README.md":
+    for f in sorted(root.rglob("*.md")):
+        rel = f.relative_to(root)
+        if rel.as_posix() == "README.md" or f.name in NOT_GUIDES or any(p.startswith(".") for p in rel.parts):
             continue
         text = f.read_text(encoding="utf-8")
         title = re.search(r"^# (.+)$", text, re.M)
         version = re.search(r"^Version (\S+)", text, re.M)
-        guides[f.stem] = {"text": text, "title": title[1].strip() if title else f.stem,
-                          "version": version[1] if version else ""}
-    readme = root / "README.md"
-    return {"readme": readme.read_text(encoding="utf-8") if readme.is_file() else None,
-            "source": json.loads((root / "SOURCE.json").read_text(encoding="utf-8")), "guides": guides}
+        field = (len(rel.parts) == 2 and (root / rel.parts[0] / "README.md").is_file()
+                 and rel.parts[0] != "claimset-code")
+        kind = ("moved" if len(rel.parts) == 1 and MOVED.search(text) else "routes" if field and f.name == "README.md"
+                else "guide" if field or len(rel.parts) == 1 else "other")
+        guides[rel.with_suffix("").as_posix()] = {"text": text, "title": title[1].strip() if title else rel.stem,
+                                                  "version": version[1] if version else "", "kind": kind}
+    source = root / "SOURCE.json"
+    return {"readme": (root / "README.md").read_text(encoding="utf-8"),
+            "source": json.loads(source.read_text(encoding="utf-8")) if source.is_file() else {}, "guides": guides}
+
+
+def _read(cat):
+    """The guides an assistant reads, in order: each field's routes, then its guides (not the old places)."""
+    return {n: e for n, e in cat["guides"].items() if e["kind"] in ("routes", "guide")}
+
+
+def _links(text, name, prefix):
+    """`text` with its links to the repository's Markdown files (`evaluation.md#x`, `../simulation/design.md`) made
+    addresses under `prefix`: pages (prefix "/study-planning", without .md) or texts (a full address, with .md)."""
+    import posixpath
+    folder = posixpath.dirname(name)
+    texts = prefix.startswith("http")
+
+    def to(m):
+        path = posixpath.normpath(posixpath.join("/", folder, m[1])).lstrip("/")
+        return f"]({prefix}/{path}{'.md' if texts else ''}{m[2] or ''})"
+    return re.sub(r"\]\((?![a-z]+:|/|#)([^)\s#]+)\.md(#[^)\s]*)?\)", to, text)
 
 
 def paths(cat):
@@ -62,12 +106,12 @@ def _from(cat):
     commit = (s.get("commit") or "")[:7]
     return (f'From <a href="{REPOSITORY}">entrylib/study-planning</a>'
             + (f' at <a href="{REPOSITORY}/tree/{s["commit"]}">{commit}</a> ({markdown.esc(s.get("date", ""))})'
-               if commit else "") + ", as the installed claimset package carries it.")
+               if commit else "") + ".")
 
 
 def page(shell, name, entry, cat):
     """The page of one guide, in the site's `shell`."""
-    html, _ = markdown.convert(entry["text"])
+    html, _ = markdown.convert(_links(entry["text"], name, "/study-planning"))
     text = f"/study-planning/{name}.md"
     main = (f'<div class="wrap spec"><p class="entry-top"><a href="/study-planning/">Planning a study</a> · '
             f'<code>{name}</code> · <a href="{text}">Plain text</a></p>'
@@ -84,14 +128,16 @@ def page(shell, name, entry, cat):
 def index(shell, cat):
     """/study-planning/: the guides, then what a guide holds and how it changes (those sections of the repository's
     README; its opening and its list of guides are the page's own)."""
-    rows = "".join(f'<li><a href="/study-planning/{n}">{markdown.esc(e["title"])}</a> '
-                   f'<span class="muted">(v{markdown.esc(e["version"])}, <a href="/study-planning/{n}.md">text</a>)'
-                   f"</span></li>" for n, e in cat["guides"].items())
+    def row(n, e):
+        version = f"v{markdown.esc(e['version'])}, " if e["version"] else ""
+        return (f'<li><a href="/study-planning/{n}">{markdown.esc(e["title"])}</a> '
+                f'<span class="muted">({version}<a href="/study-planning/{n}.md">text</a>)</span></li>')
+    rows = "".join(row(n, e) for n, e in _read(cat).items())
     readme = ""
     if cat["readme"]:
         start = cat["readme"].find("\n## What a guide holds")
         text = cat["readme"][start:] if start >= 0 else ""
-        text = re.sub(r"\]\((\w[\w-]*)\.md\)", r"](/study-planning/\1)", text)
+        text = _links(text, "README", "/study-planning")
         text = text.replace("`LICENSE`", f"[LICENSE]({REPOSITORY}/blob/main/LICENSE)")    # a file of the repository
         readme, _ = markdown.convert(text) if text else ("", None)
     main = ('<div class="wrap prose"><h1>Good practice for planning a study</h1>'
@@ -113,9 +159,11 @@ def line(base_url, cat=None):
     from .skills import IF_NOT_OPENED
     base = base_url.rstrip("/")
     cat = cat or catalogue()
-    guides = [f"{name} ({base}/study-planning/{name}.read)" for name in cat["guides"]]
+    routes = [f"{name.split('/')[0]} ({base}/study-planning/{name}.read)"
+              for name, e in cat["guides"].items() if e["kind"] == "routes"]
     return (f"Help me plan a study before we run it, following {base}/study-planning.read"
-            + (f". Then read the guide that fits the study: {', '.join(guides)}" if guides else "")
+            + (f". Then read the routes of the field of the study, which name the entries of the guides to read: "
+               f"{', '.join(routes)}" if routes else "")
             + ". " + IF_NOT_OPENED)
 
 
@@ -126,14 +174,16 @@ def short(base_url, cat=None):
     by an assistant that can open no address (message())."""
     cat = catalogue() if cat is None else cat
     base = base_url.rstrip("/")
-    web = (", ".join(f"{base}/study-planning/{n}.md" for n in cat["guides"]) if cat["guides"]
-           else f"the .md files at {REPOSITORY}")
+    routes = [f"{base}/study-planning/{n}.md" for n, e in cat["guides"].items() if e["kind"] == "routes"]
+    web = (f"{base}/study-planning/README.md lists the kinds of study; the routes of each field name the entries "
+           f"to read, in order: {', '.join(routes)}" if routes else f"the .md files at {REPOSITORY}")
     return (
         "Help me plan a study before we run it. I will describe the question, the data or material, and what I "
         "want to compare or find out.\n\n"
         "Use EntryLib's good practice for planning a study, read from the first of these you can use:\n"
         f"1. EntryLib's connector (the MCP server at {base}/mcp): call its guide tool with name study-planning, then "
-        "the guide that fits the study (for example study-planning/prediction).\n"
+        "the field that fits the study (for example study-planning/prediction), whose routes name the entries to "
+        "read (for example study-planning/prediction/evaluation#mean-forecasts).\n"
         f"2. The web: {web}.\n"
         "3. A terminal: pip install claimset, then claimset guide study-planning.\n"
         "If you can use none of these, tell me and stop: do not plan from memory. I will attach the guides instead."
@@ -170,14 +220,16 @@ def message(base_url, cat=None):
     parts = [head]
     if cat["readme"]:
         parts.append(f"===== WHAT A GUIDE HOLDS (study-planning README) =====\n\n{cat['readme'].strip()}\n")
-    for name, entry in cat["guides"].items():
-        parts.append(f"===== GUIDE study-planning/{name} (v{entry['version']}) =====\n\n{entry['text'].strip()}\n")
+    for name, entry in _read(cat).items():
+        what = "ROUTES" if entry["kind"] == "routes" else "GUIDE"
+        version = f" (v{entry['version']})" if entry["version"] else ""
+        parts.append(f"===== {what} study-planning/{name}{version} =====\n\n{entry['text'].strip()}\n")
     return "\n".join(parts)
 
 
 def write(published_dir, shell, write_file, base_url, root=None):
     """Write the guides' pages and texts under `published_dir`/study-planning, with the full message, and
-    /study-planning.txt. Returns the catalogue; a package that carries no guides writes /study-planning.txt alone."""
+    /study-planning.txt. Returns the catalogue; without guides to read, /study-planning.txt alone."""
     out = Path(published_dir) / "study-planning"
     cat = catalogue(root)
     from . import specs
@@ -192,11 +244,23 @@ def write(published_dir, shell, write_file, base_url, root=None):
     for name, entry in cat["guides"].items():
         write_file(out / f"{name}.html", page(shell, name, entry, cat))
         write_file(out / f"{name}.md", entry["text"])
-        write_file(out / f"{name}.read.html", specs.text_page(entry["title"], entry["text"],
+        write_file(out / f"{name}.read.html", specs.text_page(entry["title"],
+                                                              _links(entry["text"], name, f"{base}/study-planning"),
                                                               f"{base}/study-planning/{name}",
                                                               f"{base}/study-planning/{name}.md", base=base))
     if cat["readme"]:
         write_file(out / "README.md", cat["readme"])
+    if cat["source"]:
+        write_file(out / "SOURCE.json", json.dumps(cat["source"], indent=1) + "\n")    # what refresh() compares
     write_file(out / "index.html", index(shell, cat))
     write_file(out / "message.txt", message(base_url, cat))
     return cat
+
+
+def written_commit(published_dir):
+    """The commit of the guides written last under `published_dir`, or None."""
+    try:
+        source = Path(published_dir) / "study-planning" / "SOURCE.json"
+        return json.loads(source.read_text(encoding="utf-8"))["commit"]
+    except (OSError, ValueError, KeyError):
+        return None

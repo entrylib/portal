@@ -72,8 +72,8 @@ def test_publish_a_package_with_files_and_a_lab_record(env):
     published = ctx["registry"].read("2026/000/entrylib_2026.000001", 1)
     by_id = {a["id"]: a for a in published["artefacts"]}
     digest = by_id["A3"]["version"].removeprefix("sha256:")
-    assert by_id["A3"]["uri"] == f"{BASE}/p/2026.000001/v1/files/files/fig1.png"
-    assert (ctx["published_dir"] / "p" / "2026.000001" / "v1" / "files" / "files" / "fig1.png").read_bytes() == \
+    assert by_id["A3"]["uri"] == f"{BASE}/p/2026.000001/v1/files/fig1.png"
+    assert (ctx["published_dir"] / "p" / "2026.000001" / "v1" / "files" / "fig1.png").read_bytes() == \
         b"image bytes"
     assert len(digest) == 64 and not (ctx["published_dir"] / "files").exists()
     lab = ctx["registry"].version_dir("2026/000/entrylib_2026.000001", 1) / "lab.jsonl"

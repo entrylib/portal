@@ -1,10 +1,10 @@
 """EntryLib: the portal where claimsets become entries."""
 
-__version__ = "0.36.0"
+__version__ = "0.39.0"
 
 #: The oldest claimset package the portal works with. There is no upper bound: newer releases are expected to
 #: accept everything older ones accepted.
-MIN_CLAIMSET = "0.49.0"                  # the format version MIN_SUBMISSION_VERSION
+MIN_CLAIMSET = "0.51.4"                  # study_planning_dir: the guides from their repository
 
 #: The oldest version of the Claimset specification EntryLib takes in a submission or correction (design §4.2; decided
 #: 8 December 2026). It is never lowered: what a version retires for new files (review and qualitative 0.1, retired

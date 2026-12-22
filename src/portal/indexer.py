@@ -74,6 +74,14 @@ def title_key(title):
     return "".join(re.findall(r"[^\W_]+", text))
 
 
+def named_ids(doc):
+    """The ORCID iDs of the people a claimset names other than its guarantor (claimset spec §3.11: coauthors,
+    supervisors, contributors): who may confirm or decline the entry on Your submissions (design §4.5, Taking over)."""
+    return sorted({c["orcid"] for c in doc.get("contributors") or []
+                   if isinstance(c, dict) and c.get("type") == "human" and isinstance(c.get("orcid"), str)
+                   and "guarantor" not in (c.get("positions") or [])})
+
+
 def guarantor_ids(doc):
     """The ORCID iDs of a claimset's guarantor (one person since claimset spec v0.36)."""
     return sorted({c["orcid"] for c in doc.get("contributors") or []
@@ -192,11 +200,12 @@ def index_version(conn, registry, folder, n, published_dir, base_url, static=Tru
                      " WHERE concept_id = %s)) WHERE concept_id = %s", (concept, concept))   # search: 0020
         conn.execute("UPDATE entries SET source_doi = %s WHERE concept_id = %s AND current_version = %s",
                      (source.doi(doc), concept, n))
-        conn.execute("UPDATE entries SET licence = %s, guarantors = %s, title_key = %s,"
+        conn.execute("UPDATE entries SET licence = %s, guarantors = %s, named = %s, title_key = %s,"
                      " search = setweight(to_tsvector('english', %s), 'A')"
                      " || setweight(to_tsvector('english', %s), 'B') || setweight(to_tsvector('english', %s), 'C')"
                      " WHERE concept_id = %s AND current_version = %s",
-                     (study.get("licence"), guarantor_ids(doc), title_key(title), title, keyword_text, rest_text,
+                     (study.get("licence"), guarantor_ids(doc), named_ids(doc), title_key(title), title,
+                      keyword_text, rest_text,
                       concept, n))
     if static:
         write_static(conn, registry, folder, published_dir, base_url)
@@ -225,7 +234,16 @@ def inputs_digest(conn, registry, folder, docs):
     named = sorted({t for d in docs.values() for t in cited.targets(d)})
     if named:                       # what the pages mark of the entries it cites from: a newer version, a retraction
         h.update(json.dumps(cited.info(conn, named), sort_keys=True).encode())
+    said = _said(conn, docs)
+    if said:                        # what the people it names said of it (design §4.5, People named)
+        h.update(json.dumps(said, sort_keys=True).encode())
     return h.hexdigest()
+
+
+def _said(conn, docs):
+    """What the people the current version names said of the entry (consent.said_of), which its pages mark."""
+    from .consent import said_of
+    return said_of(conn, entry_of(docs[max(docs)])["id"])
 
 
 def _record(path):
@@ -415,7 +433,7 @@ def write_static(conn, registry, folder, published_dir, base_url, index=True, fo
     site.write_claimset(published_dir, base_url, key, docs, listing, labs,
                         ref_text=lambda b: (titles.get(b.get("target")) if b.get("id_type") == "claimset"
                                             else written.get(crossref.normalise(b.get("target")))), legacy=legacy,
-                        scores=scored, cited=marks)
+                        scores=scored, cited=marks, named=_said(conn, docs))
     _write(digest_file, json.dumps({"content": digest, "chrome": chrome.fingerprint()}) + "\n")
     if index:
         write_index(conn, published_dir, base_url)
@@ -766,8 +784,8 @@ def publishing(conn):
 
 
 #: What fills the database index (index_version and what it calls): when it changes, the index is rebuilt.
-INDEXED_BY = ("index_version", "entry_texts", "claim_text", "plain", "title_key", "guarantor_ids", "_is_assumption",
-              "_store_scores", "_stored_score", "_text")
+INDEXED_BY = ("index_version", "entry_texts", "claim_text", "plain", "title_key", "guarantor_ids", "named_ids",
+              "_is_assumption", "_store_scores", "_stored_score", "_text")
 
 
 def index_fingerprint():
