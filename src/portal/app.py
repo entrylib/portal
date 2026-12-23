@@ -7,6 +7,7 @@ published directory; the app does not serve them in production.
 
 import asyncio
 import contextlib
+import hmac
 import ipaddress
 import logging
 import os
@@ -447,6 +448,40 @@ def create_app(settings=None, pool=None, run_expiry=True, orcid=None, publisher=
     async def post_upload(token: str, request: Request):
         """The same as PUT, for clients that can only POST."""
         return await _put_upload(token, request)
+
+    @app.post("/api/conversions", status_code=201, include_in_schema=False)
+    async def conversion(request: Request):
+        """EntryLib's conversion of a published paper (design §4.8): the package or the claimset file as the body,
+        with `Authorization: Bearer <key>`. Checked as every submission is, then confirmed at once and published by
+        the publication worker; the response is the submission's status. Off (404) when the portal has no key."""
+        if not settings.conversion_key:
+            return _error(404, "not found")
+        given = request.headers.get("authorization", "")
+        scheme, _, token = given.partition(" ")
+        if scheme.lower() != "bearer" or not hmac.compare_digest(token.strip().encode(),
+                                                                 settings.conversion_key.encode()):
+            return JSONResponse({"error": "this route takes EntryLib's conversions, with its key", "errors": [],
+                                 "warnings": []}, status_code=401, headers={"WWW-Authenticate": "Bearer"})
+        try:
+            path, _ = await _save_body(request, uploads)
+        except UploadTooLarge:
+            return _error(413, f"larger than {submissions.MAX_UPLOAD_BYTES} bytes")
+
+        def run():
+            with pool.connection() as conn:
+                return submissions.receive_conversion(conn, path, submissions_dir=settings.submissions_dir,
+                                                      base_url=settings.base_url)
+        try:
+            out = await run_in_threadpool(run)
+        except submissions.SubmissionError as exc:
+            return _error(exc.status, str(exc), exc.errors, exc.warnings)
+        finally:
+            path.unlink(missing_ok=True)
+        try:
+            await run_in_threadpool(publish_now)
+        except Exception:  # noqa: BLE001 - the periodic round publishes it
+            log.exception("publishing after a conversion failed; the next round retries")
+        return JSONResponse(out, status_code=201)
 
     @app.post("/api/submissions/from-url", status_code=201, tags=["submissions"])
     async def submit_from_url(request: Request, url: str = Body(..., embed=True), new_entry: bool = False):

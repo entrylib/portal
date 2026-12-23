@@ -38,6 +38,8 @@ class Settings:
     #: The App's private key: a file path (preferred), or its PEM text. Secret.
     github_app_private_key_file: str = ""
     github_app_private_key: str = field(default="", repr=False)
+    #: The key of EntryLib's conversion route (design §4.8). Secret; without it the route is off.
+    conversion_key: str = field(default="", repr=False)
 
     @classmethod
     def from_env(cls, env=None):
@@ -61,4 +63,5 @@ class Settings:
             github_app_id=env.get("GITHUB_APP_ID", ""),
             github_app_private_key_file=env.get("GITHUB_APP_PRIVATE_KEY_FILE", ""),
             github_app_private_key=env.get("GITHUB_APP_PRIVATE_KEY", ""),
+            conversion_key=env.get("PORTAL_CONVERSION_KEY", ""),
         )
