@@ -129,3 +129,13 @@ def test_the_paper_key():
     doc["study"]["converted_from"].update(id_type="doi", source_id="10.1002/NAV.22074")
     doc["study"]["origin"] = "converted"
     assert source.key(doc) == "10.1002/nav.22074"
+
+
+def test_a_conversion_comes_as_a_package(make_client, tmp_path):
+    """The converter sends a package (claimset.package), its tables' files with it."""
+    from test_submissions import ZIP, package
+    data = package(tmp_path, by_entrylib(arxiv="2601.00002"), files={"results.csv": b"a,b\n1,2\n"})
+    c = make_client()
+    r = c.post("/api/conversions", content=data, headers={**ZIP, "Authorization": f"Bearer {KEY}"})
+    assert r.status_code == 201, r.text
+    assert c.get(f"/api/submissions/{r.json()['id']}").json()["state"] == "published"
