@@ -2,6 +2,8 @@
 §3.6; design §4.5).
 
     doi(doc)                    -> the paper's DOI (lower case, no prefix), or None
+    key(doc)                    -> the DOI, or for a conversion of an arXiv paper its arXiv DOI: the paper an entry
+                                   restates, as `entries.source_doi` records it (design §4.8)
     lookup(doi)                 -> {"title", "authors": [{"name", "family", "orcid"}]} from Crossref or DataCite,
                                    None if neither knows the DOI; raises Unavailable when they cannot be reached
     authorship(record, people)  -> how the guarantor appears among the paper's authors
@@ -26,6 +28,25 @@ from .crossref import API as CROSSREF
 from .crossref import TIMEOUT, USER_AGENT
 
 DATACITE = "https://api.datacite.org/dois/"
+
+
+ARXIV_ID = re.compile(r"^(?:arxiv:)?(\d{4}\.\d{4,5}|[a-z\-]+(?:\.[a-z]{2})?/\d{7})(?:v\d+)?$", re.I)
+
+
+def key(doc):
+    """The paper a claimset restates, as one DOI: doi(doc), or, for a conversion of an arXiv paper (converted_from
+    with id_type arxiv), the DOI arXiv registers for it with DataCite, 10.48550/arxiv.<id> without the version
+    (design §4.8). None when the claimset restates no paper."""
+    found = doi(doc)
+    if found:
+        return found
+    from claimset.validate import study_of
+    cf = study_of(doc).get("converted_from")
+    if isinstance(cf, dict) and cf.get("id_type") == "arxiv":
+        m = ARXIV_ID.match(str(cf.get("source_id") or "").strip())
+        if m:
+            return f"10.48550/arxiv.{m.group(1).lower()}"
+    return None
 
 
 class Unavailable(Exception):
