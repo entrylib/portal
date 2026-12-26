@@ -364,6 +364,70 @@ def receive(conn, upload, *, submissions_dir, base_url, client_ip=None, now=None
     return out
 
 
+#: The organisation whose conversions come by the conversion route (design §4.8).
+CONVERTER = "EntryLib"
+
+
+def conversion_problem(doc):
+    """Why a claimset is not one EntryLib's conversion route takes (design §4.8), or None: a new converted claimset
+    whose conversion guarantor is the organisation EntryLib and which names no guarantor."""
+    study, entry = study_of(doc), entry_of(doc)
+    if not isinstance(study.get("converted_from"), dict):
+        return "this route takes EntryLib's conversions of published papers: the claimset gives no converted_from"
+    if entry.get("id"):
+        return ("a paper converted once is not converted again: a new version of a conversion comes from the "
+                "paper's authors, through POST /api/submissions (design §4.5, Taking over)")
+    people = [c for c in doc.get("contributors") or [] if isinstance(c, dict)]
+    by = [c for c in people if "conversion_guarantor" in (c.get("positions") or [])]
+    if len(by) != 1 or by[0].get("type") != "organisation" or by[0].get("name") != CONVERTER:
+        return f"the conversion guarantor of a conversion this route takes is the organisation {CONVERTER}"
+    if any("guarantor" in (c.get("positions") or []) for c in people):
+        return ("a conversion its source's author guarantees is theirs to submit, with their consent, through "
+                "POST /api/submissions")
+    return None
+
+
+def receive_conversion(conn, upload, *, submissions_dir, base_url, now=None):
+    """EntryLib's conversion of a published paper (design §4.8): checked as every submission is, refused when the
+    paper is already restated by an entry or a submission being published, and confirmed at once, for the
+    publication worker. Raises SubmissionError."""
+    now = now or dt.datetime.now(dt.UTC)
+    result = check(upload, conn=conn)
+    if not result.ok:
+        raise SubmissionError(f"the conversion is not valid: {len(result.errors)} error(s)", errors=result.errors,
+                              warnings=result.warnings)
+    doc = result.doc
+    why = conversion_problem(doc)
+    if why:
+        raise SubmissionError(why, warnings=result.warnings)
+    paper = source.key(doc)
+    if paper:
+        row = conn.execute("SELECT concept_id FROM entries WHERE source_doi = %s ORDER BY concept_id LIMIT 1",
+                           (paper,)).fetchone()
+        if row:
+            raise SubmissionError(f"{row[0]} already restates the paper doi:{paper}", status=409)
+        row = conn.execute("SELECT id FROM submissions WHERE source_doi = %s AND state IN ('confirmed', 'publishing')"
+                           " LIMIT 1", (paper,)).fetchone()
+        if row:
+            raise SubmissionError(f"submission {row[0]}, restating the paper doi:{paper}, is being published",
+                                  status=409)
+    study = study_of(doc)
+    sub_id = new_id()
+    suffix = ".zip" if zipfile.is_zipfile(upload) else ".json"
+    stored = Path(submissions_dir) / f"{sub_id}{suffix}"
+    stored.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(upload, stored)
+    with conn.transaction():
+        conn.execute(
+            "INSERT INTO submissions (id, received, expires, state, kind, target, title, title_key, new_entry,"
+            " file_name, sha256, size, report, client_ip, waiting_package, source_doi)"
+            " VALUES (%s, %s, %s, 'confirmed', 'new', NULL, %s, %s, false, %s, %s, %s, %s, NULL, false, %s)",
+            (sub_id, now, now + CONSENT_WINDOW, study.get("title"), title_key(study.get("title")), stored.name,
+             _sha256(stored), stored.stat().st_size,
+             json.dumps({**result.as_json(), "conversion": {"guarantor": CONVERTER, "paper": paper}}), paper))
+    return {**status(conn, sub_id, base_url), "report": result.as_json()}
+
+
 def takeover(current_doc, doc, people, current, target):
     """Whether a new version may name a guarantor other than the current version's (design §4.5, Taking over; portal
     issue #35): only when the entry restates a published paper, the new version restates the same paper, and the
@@ -373,7 +437,7 @@ def takeover(current_doc, doc, people, current, target):
     version needs an ORCID match (or, later, a confirmed author's endorsement, which is not built)."""
     before = f"the guarantor of the current version ({current[0][0]})" if current else \
         "EntryLib's conversion guarantor"
-    doi = source.doi(current_doc)
+    doi = source.key(current_doc)
     if not doi:
         raise SubmissionError(f"a new version of {target} is submitted by the guarantor of the current version "
                               f"({current[0][0] if current else 'none'}); this one names {people[0][0]}", status=403)

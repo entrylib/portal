@@ -199,7 +199,7 @@ def index_version(conn, registry, folder, n, published_dir, base_url, static=Tru
         conn.execute("UPDATE definitions SET is_current = (version = (SELECT current_version FROM entries"
                      " WHERE concept_id = %s)) WHERE concept_id = %s", (concept, concept))   # search: 0020
         conn.execute("UPDATE entries SET source_doi = %s WHERE concept_id = %s AND current_version = %s",
-                     (source.doi(doc), concept, n))
+                     (source.key(doc), concept, n))
         conn.execute("UPDATE entries SET licence = %s, guarantors = %s, named = %s, title_key = %s,"
                      " search = setweight(to_tsvector('english', %s), 'A')"
                      " || setweight(to_tsvector('english', %s), 'B') || setweight(to_tsvector('english', %s), 'C')"

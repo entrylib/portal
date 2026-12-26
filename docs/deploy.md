@@ -128,6 +128,20 @@ Submit a test claimset, confirm it with your ORCID iD, and see the registry pull
 and the claimset appear at `https://entrylib.org/p/<year>.<number>.txt`. Published claimsets are never withdrawn, so use a
 real paper you want published, or skip this until you have one.
 
+## EntryLib's conversions
+
+EntryLib's converter publishes its conversions through `POST /api/conversions` (design §4.8), with a key the portal
+and the converter share. Without the key the route is off (404).
+
+1. Make a key, on your computer: `openssl rand -hex 32`.
+2. On the server, put it in `.env` as `PORTAL_CONVERSION_KEY=<key>` (`sudo nano /opt/entrylib/portal/.env`) and run
+   `sudo /opt/entrylib/portal/deploy/launch.sh`.
+3. Check: `curl -s -o /dev/null -w '%{http_code}\n' -X POST https://entrylib.org/api/conversions` gives `401` (the
+   route is on and asks for the key); `404` means the key did not reach the app.
+4. Give the converter the same key as `ENTRYLIB_CONVERSION_KEY` (claimset-convert's README, *Batch conversion*).
+
+To change the key, do the same with a new one: the old one stops working when the portal restarts.
+
 ## Search engines
 
 - **IndexNow** (Bing and others learn of new claimsets at once): make a key, e.g. `openssl rand -hex 16`, put it in

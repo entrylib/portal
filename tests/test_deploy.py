@@ -47,6 +47,15 @@ def test_the_pieces_agree():
         assert f"{name}=" in setup and name in compose, name
 
 
+def test_the_app_is_given_every_secret_it_reads():
+    """A setting the app reads from the environment reaches it only if compose passes it by name: a key put in .env
+    and not listed in compose.yaml is never seen (the conversion route stayed off)."""
+    compose = (ROOT / "compose.yaml").read_text()
+    for name in ("ORCID_CLIENT_SECRET", "PORTAL_CONVERSION_KEY"):
+        assert f"{name}: ${{{name}:-}}" in compose, name
+        assert f"{name}=" in (ROOT / ".env.example").read_text(), name
+
+
 def test_start_updates_the_rubric_from_pypi():
     # a release has a new version number, so --upgrade installs it, as for claimset
     line = next(x for x in (ROOT / "deploy" / "start.sh").read_text().splitlines()
