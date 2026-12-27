@@ -97,11 +97,16 @@ def finder(conn, concept):
 
 
 def _warnings(doc):
-    """The current validator's warnings for a published file, which the rubric reads from 0.3 (warning 17: numbers no
-    recorded result holds; warning 46: a limitation restating the declared competing interest). None if it fails."""
+    """The validator's warnings for a published file, which the rubric reads from 0.3 (warning 17: numbers no
+    recorded result holds; warning 46: a limitation restating the declared competing interest). A file of a version
+    before the format's baseline, v0.60, which the current validator no longer checks, has the warnings its last
+    validator gave it (`claimset.legacy.warnings`), so that an entry's scores do not change with the package. None
+    if it fails."""
     try:
+        from claimset import legacy
         from claimset.validate import validate
-        return validate(doc, published=True).warnings
+        earlier = legacy.warnings(doc)
+        return earlier if earlier is not None else validate(doc, published=True).warnings
     except Exception as exc:  # noqa: BLE001 - scored without the warnings, as before rubric 0.3
         rubric_error("validating for the scores", f"{type(exc).__name__}: {exc}")
         return None
