@@ -81,6 +81,30 @@ def test_the_rubric_reads_the_validators_warnings(monkeypatch):
     assert scores.entry_score(doc)["score"] == result["claimset"]["score"]       # lists and pages agree
 
 
+def test_an_earlier_entry_keeps_the_warnings_it_had():
+    """An entry published before the format's baseline, v0.60, is scored with the warnings its last validator gave it
+    (`claimset.legacy.warnings`): the current validator checks no such file, and an entry's scores do not change
+    because the package did."""
+    from claimset import legacy
+    from claimset.validate import validate
+    old = example()
+    old["schema_version"] = "0.50"
+    assert validate(old, published=True).warnings == []             # the current validator: rule 79, and no more
+    given = scores._warnings(old)
+    assert given is not None and given == legacy.warnings(old)
+    assert scores._warnings(example()) == validate(example(), published=True).warnings
+
+
+def test_a_scope_is_found_by_its_definitions_terms():
+    """A condition a claim's scope names by its definition (claimset v0.60) is found by the definition's term."""
+    from portal.indexer import claim_text
+    defs = {"D4": {"id": "D4", "term": "retail sales series"}}
+    claim = {"statement": "M is more accurate.", "scope": {"conditions": ["D4", "horizons of 1 to 12 months"],
+                                                           "excludes": ["daily data"]}}
+    assert claim_text(claim, defs) == "retail sales series horizons of 1 to 12 months daily data"
+    assert "D4" not in claim_text(claim, defs)
+
+
 def test_without_scores_the_page_shows_a_dash():
     doc = example()
     doc["entry"].update({"id": "entrylib:2026.000001", "version": 1, "date": "2026-11-10", "status": "active"})

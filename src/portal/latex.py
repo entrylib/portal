@@ -1186,7 +1186,7 @@ class _Paper:
         scope = c.get("scope") if isinstance(c.get("scope"), dict) else {}
         conds = _strs(scope.get("conditions"))
         if conds:
-            D.add("This holds for " + "; ".join(self.t(x) for x in conds) + ".", cid, "scope")
+            D.add("This holds for " + "; ".join(self.term(x) for x in conds) + ".", cid, "scope")
         D.blank()
 
     def formal_support(self, c, sp):
@@ -1794,7 +1794,8 @@ class _Paper:
         D.add("\\section{Claims}")
         foundations = [e.get("foundation") for e in self.evidence.values()
                        if _dicts(e.get("steps")) and isinstance(e.get("foundation"), str)]
-        self.one_foundation = max(set(foundations), key=foundations.count) if len(foundations) > 1 else None
+        self.one_foundation = (max(dict.fromkeys(foundations), key=foundations.count)      # of equals, the first
+                               if len(foundations) > 1 else None)
         if self.one_foundation:                 # the foundation most proofs share, said once
             other = len(set(foundations)) > 1
             D.add(f"Every proof below is in {D.esc(self.one_foundation)}"
@@ -1826,7 +1827,7 @@ class _Paper:
         scope = c.get("scope") if isinstance(c.get("scope"), dict) else {}
         conds = _strs(scope.get("conditions"))
         if conds:
-            D.add("It holds for " + "; ".join(self.t(x) for x in conds) + ".", cid, "scope")
+            D.add("It holds for " + "; ".join(self.term(x) for x in conds) + ".", cid, "scope")
         for sp in _dicts(c.get("support")):
             self.record_support(c, sp)
         assumed = [a for a in _strs(c.get("assumptions")) if a in self.claims]

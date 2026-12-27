@@ -7,8 +7,8 @@ from portal.cli import main
 
 
 def test_versions():
-    assert claimset_ok(MIN_CLAIMSET) and claimset_ok("0.51.10") and claimset_ok("1.0")
-    assert not claimset_ok("0.51.3") and not claimset_ok("0.48.0")         # no study_planning_dir before 0.51.4
+    assert claimset_ok(MIN_CLAIMSET) and claimset_ok("0.60.10") and claimset_ok("1.0")
+    assert not claimset_ok("0.51.4") and not claimset_ok("0.48.0")         # before the baseline, v0.60
     assert claimset_ok(claimset.__version__)
 
 

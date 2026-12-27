@@ -158,7 +158,11 @@ def test_a_result_names_its_tables_and_figures_once_and_ends_with_its_scope(tmp_
     see = [x for x in tex.split("\n") if x.startswith("See ")]
     assert see == ["See Tables~\\ref{tab:E1.T1} and~\\ref{tab:E1.T2} and Figure~\\ref{fig:A3}."]
     after = tex[tex.index(see[0]):]
-    assert after.split("\n")[1] == "This holds for horizons of 1 to 12 months."
+    # a condition named by its definition is written as the definition's term (claimset v0.60, §3.3.2)
+    terms = {d["id"]: d["term"] for d in doc["definitions"]}
+    conditions = [terms.get(x, x) for x in c2["scope"]["conditions"]]
+    assert any(x in terms for x in c2["scope"]["conditions"]) and len(conditions) > 1
+    assert after.split("\n")[1] == "This holds for " + "; ".join(conditions) + "."
 
 
 # ---------- tables ----------

@@ -145,27 +145,27 @@ def test_invalid_submission_is_refused_and_not_kept(client, settings):
     assert not list(settings.submissions_dir.glob("sub_*"))
 
 
-def test_submissions_in_version_049_or_later(client, settings, tmp_path):
-    """Design §4.2 (8 December 2026): submissions and corrections in version 0.49 or later of the specification
+def test_submissions_in_version_060_or_later(client, settings, tmp_path):
+    """Design §4.2: submissions and corrections in version 0.60 or later of the specification, the format's baseline
     (MIN_SUBMISSION_VERSION, never lowered); an older one is refused with the way to migrate it. The package of a
     submission already taken is checked without it."""
     from portal import MIN_SUBMISSION_VERSION
-    assert MIN_SUBMISSION_VERSION == "0.49"
+    assert MIN_SUBMISSION_VERSION == "0.60"
     old = example()
-    old["schema_version"] = "0.48"
+    old["schema_version"] = "0.51"
     for route in ("/api/validate", "/api/submissions"):
         r = client.post(route, content=body(old), headers=JSON)
         errors = r.json()["errors"]
         assert errors[0]["rule"] == "version" and errors[0]["where"] == "schema_version", route
-        assert "in version 0.49 or later" in errors[0]["message"] and "claimset migrate" in errors[0]["message"]
+        assert "in version 0.60 or later" in errors[0]["message"] and "claimset migrate" in errors[0]["message"]
     assert not list(settings.submissions_dir.glob("sub_*"))
     current = client.post("/api/validate", content=body(example()), headers=JSON).json()
     assert current["valid"] is True and not any(e["rule"] == "version" for e in current["errors"])
-    for version, refused in (("0.39", True), ("0.48", True), ("0.49", False), ("0.50", False), ("0.100", False)):
+    for version, refused in (("0.39", True), ("0.49", True), ("0.51", True), ("0.60", False), ("0.100", False)):
         path = tmp_path / f"{version}.json"
         path.write_text(json.dumps(dict(old, schema_version=version)), encoding="utf-8")
         assert (submissions.version_problem(path) is not None) == refused, version
-    path = tmp_path / "0.48.json"
+    path = tmp_path / "0.51.json"
     assert not any(e["rule"] == "version" for e in submissions.check(path, current=False).errors)
 
 
@@ -316,9 +316,8 @@ def converted(guarantor=False):
         doc["contributors"].append({"id": "P4", "type": "human", "name": "B. Scholar", "orcid": "0000-0000-0000-0001",
                                     "positions": ["guarantor"]})
     for c in doc["claims"]:
-        c["provenance"] = "extracted"
-        c["source_spans"] = ["sec1:p1"]
-        c.pop("assessments", None)
+        c["source_spans"] = ["sec1:p1"]                     # where the source says it (claimset v0.60: no provenance)
+        c.pop("strength", None)                             # the authors' own judgement, which a conversion lacks
     if tuple(int(x) for x in doc["schema_version"].split(".")) >= (0, 48):
         doc["study"].pop("origin")
         doc["study"]["converted_from"].pop("converter")

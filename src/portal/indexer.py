@@ -105,7 +105,9 @@ def claim_text(claim, defs):
     named = MARKED_TERM.findall(claim.get("statement") or "")
     named += [v for v in _strings(claim.get("about")) if v in defs]
     terms = [defs[d].get("term", "") for d in dict.fromkeys(named) if d in defs]
-    return " ".join(terms + _strings(claim.get("scope")))
+    # an item of the scope that is a definition's ID is found by the definition's term (claimset v0.60, §3.3.2)
+    scope = [defs[s].get("term", "") if s in defs else s for s in _strings(claim.get("scope"))]
+    return " ".join(terms + scope)
 
 
 def entry_texts(doc):
