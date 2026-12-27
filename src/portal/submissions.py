@@ -104,7 +104,7 @@ ROUTES = ("EntryLib takes the package as the request body (POST /api/submissions
 def version_problem(path):
     """Why a submission must be refused for the version of the Claimset specification it is written in, or None:
     EntryLib takes submissions, first versions and corrections alike, in version MIN_SUBMISSION_VERSION or later
-    (design §4.2; decided 8 December 2026). Published entries stay valid in theirs."""
+    (design §4.2: the format's baseline). Published entries stay valid in theirs."""
     try:
         with tempfile.TemporaryDirectory() as tmp:
             doc, _ = load_submission(path, tmp)
