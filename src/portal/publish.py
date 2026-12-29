@@ -176,7 +176,8 @@ def prepare(source, *, conn, registry, store, classifier, today=None, concept=No
             p["previous_version"] = f"{concept}@v{version - 1}"
             p["status_notice"] = {"date": today.isoformat(), "reason_code": "correction", "statement": reason,
                                   "issued_by": (f"{who[0][1]} (ORCID {who[0][0]})" if who and who[0][1]
-                                                else f"ORCID {who[0][0]}" if who else "platform")}
+                                                else f"ORCID {who[0][0]}" if who
+                                                else converter(doc) or "platform")}
             # without values from claimset v0.51 (§3.1): the two versions are both published, and a correction that
             # replaced a long table repeated it whole; an older package writes them as before
             ops = raw_patch(previous, published)
@@ -204,6 +205,16 @@ def prepare(source, *, conn, registry, store, classifier, today=None, concept=No
     if lab_copy is not None:
         files["lab.jsonl"] = lab_copy
     return Prepared(concept, version, folder, files)
+
+
+def converter(doc):
+    """The organisation that guarantees a conversion no author has taken over (design §4.8), which issues the notice
+    of a new version it publishes; None for any other claimset."""
+    for c in doc.get("contributors") or []:
+        if isinstance(c, dict) and "conversion_guarantor" in (c.get("positions") or []) \
+                and c.get("type") == "organisation" and isinstance(c.get("name"), str):
+            return f"{c['name']}, the conversion guarantor"
+    return None
 
 
 def proposed_subfield(doc):
