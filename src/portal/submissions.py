@@ -369,14 +369,12 @@ CONVERTER = "EntryLib"
 
 
 def conversion_problem(doc):
-    """Why a claimset is not one EntryLib's conversion route takes (design §4.8), or None: a new converted claimset
-    whose conversion guarantor is the organisation EntryLib and which names no guarantor."""
-    study, entry = study_of(doc), entry_of(doc)
+    """Why a claimset is not one EntryLib's conversion route takes (design §4.8), or None: a converted claimset
+    whose conversion guarantor is the organisation EntryLib and which names no guarantor. A new entry or a new
+    version of one (`entry.id`): `conversion_target` says whether the entry is still EntryLib's to republish."""
+    study = study_of(doc)
     if not isinstance(study.get("converted_from"), dict):
         return "this route takes EntryLib's conversions of published papers: the claimset gives no converted_from"
-    if entry.get("id"):
-        return ("a paper converted once is not converted again: a new version of a conversion comes from the "
-                "paper's authors, through POST /api/submissions (design §4.5, Taking over)")
     people = [c for c in doc.get("contributors") or [] if isinstance(c, dict)]
     by = [c for c in people if "conversion_guarantor" in (c.get("positions") or [])]
     if len(by) != 1 or by[0].get("type") != "organisation" or by[0].get("name") != CONVERTER:
@@ -387,10 +385,35 @@ def conversion_problem(doc):
     return None
 
 
+def conversion_target(conn, target):
+    """The current version of the entry a conversion is a new version of (design §4.8, *New versions*), as (claimset,
+    version number): the entry is published, and its current version is EntryLib's conversion, which no author has
+    taken over. Raises SubmissionError otherwise: 409, naming the guarantor, once an author guarantees the entry."""
+    row = conn.execute("SELECT v.file, p.current_version FROM entries p JOIN versions v ON v.concept_id ="
+                       " p.concept_id AND v.version = p.current_version WHERE p.concept_id = %s",
+                       (target,)).fetchone()
+    if row is None:
+        raise SubmissionError(f"the new version names {target}, which is not published on EntryLib")
+    current, version = row
+    author = guarantors(current)
+    if author:
+        orcid, name = author[0]
+        raise SubmissionError(f"{target} has been taken over by an author of the paper: its guarantor is "
+                              f"{name + ' (ORCID ' + orcid + ')' if name else 'ORCID ' + orcid}. A new version is "
+                              "theirs to submit, through POST /api/submissions (design §4.5, Taking over)",
+                              status=409)
+    why = conversion_problem(current)
+    if why:
+        raise SubmissionError(f"{target} is not a conversion EntryLib guarantees ({why}); this route republishes "
+                              "EntryLib's own conversions only", status=409)
+    return current, version
+
+
 def receive_conversion(conn, upload, *, submissions_dir, base_url, now=None):
     """EntryLib's conversion of a published paper (design §4.8): checked as every submission is, refused when the
-    paper is already restated by an entry or a submission being published, and confirmed at once, for the
-    publication worker. Raises SubmissionError."""
+    paper is already restated by another entry or a submission being published, and confirmed at once, for the
+    publication worker. With `entry.id` it is a new version of a conversion EntryLib still guarantees, a correction
+    like any new version (§4.3, *New versions*). Raises SubmissionError."""
     now = now or dt.datetime.now(dt.UTC)
     result = check(upload, conn=conn)
     if not result.ok:
@@ -400,10 +423,18 @@ def receive_conversion(conn, upload, *, submissions_dir, base_url, now=None):
     why = conversion_problem(doc)
     if why:
         raise SubmissionError(why, warnings=result.warnings)
+    entry = entry_of(doc)
+    kind, target, removed, current = "new", None, [], None
+    if entry.get("id"):
+        kind, target = "correction", entry["id"]
+        current, version = conversion_target(conn, target)
+        stale = stale_base(entry, target, version)
+        if stale:
+            raise SubmissionError(stale, status=409, warnings=result.warnings)
     paper = source.key(doc)
     if paper:
-        row = conn.execute("SELECT concept_id FROM entries WHERE source_doi = %s ORDER BY concept_id LIMIT 1",
-                           (paper,)).fetchone()
+        row = conn.execute("SELECT concept_id FROM entries WHERE source_doi = %s AND concept_id IS DISTINCT FROM %s"
+                           " ORDER BY concept_id LIMIT 1", (paper, target)).fetchone()
         if row:
             raise SubmissionError(f"{row[0]} already restates the paper doi:{paper}", status=409)
         row = conn.execute("SELECT id FROM submissions WHERE source_doi = %s AND state IN ('confirmed', 'publishing')"
@@ -411,6 +442,12 @@ def receive_conversion(conn, upload, *, submissions_dir, base_url, now=None):
         if row:
             raise SubmissionError(f"submission {row[0]}, restating the paper doi:{paper}, is being published",
                                   status=409)
+    if current is not None:
+        restated = source.key(current)
+        if paper != restated:
+            raise SubmissionError(f"{target} restates the paper doi:{restated}; a new version of it restates the same "
+                                  f"paper, and this one restates {'doi:' + paper if paper else 'none'}")
+        removed = removals(current, doc)
     study = study_of(doc)
     sub_id = new_id()
     suffix = ".zip" if zipfile.is_zipfile(upload) else ".json"
@@ -421,11 +458,16 @@ def receive_conversion(conn, upload, *, submissions_dir, base_url, now=None):
         conn.execute(
             "INSERT INTO submissions (id, received, expires, state, kind, target, title, title_key, new_entry,"
             " file_name, sha256, size, report, client_ip, waiting_package, source_doi)"
-            " VALUES (%s, %s, %s, 'confirmed', 'new', NULL, %s, %s, false, %s, %s, %s, %s, NULL, false, %s)",
-            (sub_id, now, now + CONSENT_WINDOW, study.get("title"), title_key(study.get("title")), stored.name,
-             _sha256(stored), stored.stat().st_size,
-             json.dumps({**result.as_json(), "conversion": {"guarantor": CONVERTER, "paper": paper}}), paper))
-    return {**status(conn, sub_id, base_url), "report": result.as_json()}
+            " VALUES (%s, %s, %s, 'confirmed', %s, %s, %s, %s, false, %s, %s, %s, %s, NULL, false, %s)",
+            (sub_id, now, now + CONSENT_WINDOW, kind, target, study.get("title"), title_key(study.get("title")),
+             stored.name, _sha256(stored), stored.stat().st_size,
+             json.dumps({**result.as_json(), "conversion": {"guarantor": CONVERTER, "paper": paper},
+                         **({"removals": removed} if removed else {})}), paper))
+    out = {**status(conn, sub_id, base_url), "report": result.as_json()}
+    if removed:
+        out["removals"] = removed
+        out["removals_note"] = removals_note(removed, entry, target)
+    return out
 
 
 def takeover(current_doc, doc, people, current, target):
