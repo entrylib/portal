@@ -1,6 +1,8 @@
 """Tests that need PostgreSQL (with pgvector) read TEST_DATABASE_URL; without it they are skipped."""
 
+import datetime as dt
 import os
+import types
 from pathlib import Path
 
 import psycopg
@@ -14,6 +16,24 @@ os.environ["PORTAL_CROSSREF"] = "0"           # never ask Crossref from tests; t
 os.environ["PORTAL_LAB_FETCH"] = "0"          # never fetch a lab record from tests; test_labrecord fakes one
 # never download the study-planning guides from tests: a stand-in checkout of their repository
 os.environ["CLAIMSET_STUDY_PLANNING"] = str(Path(__file__).resolve().parent / "data" / "study-planning")
+
+
+#: The day the tests publish on, when they give none: identifiers carry its year (ids.allocate), and the tests name
+#: entries 2026.NNNNNN. Without it they failed from 1 January 2027, when the real day's year became 2027.
+TEST_DAY = dt.date(2026, 12, 1)
+
+
+class _TestDate(dt.date):
+    @classmethod
+    def today(cls):
+        return TEST_DAY
+
+
+@pytest.fixture(autouse=True)
+def fixed_day(monkeypatch):
+    """Publishing without a given day uses TEST_DAY, whatever the real date is."""
+    from portal import publish
+    monkeypatch.setattr(publish, "dt", types.SimpleNamespace(**{**vars(dt), "date": _TestDate}))
 
 
 @pytest.fixture
